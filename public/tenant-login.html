@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Soggiorno · Tenant login</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<div class="gwrap" style="max-width:440px">
+  <header><span class="brand"><svg width="20" height="20" viewBox="0 0 22 22" fill="none" aria-hidden="true"><rect x="1" y="1" width="20" height="20" rx="6" fill="#1f3a8a"></rect><path d="M6 12.5 11 7l5 5.5" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path><path d="M8 11v4.5h6V11" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg>Soggiorno</span></header>
+  <main>
+    <div><h1 class="title">Tenant login</h1><p class="muted" style="margin-top:4px">Rent, receipts, documents and autopay for your home.</p></div>
+    <form style="display:grid;gap:12px" onsubmit="go(event)">
+      <label>E-mail<input id="e" type="email" required autocomplete="username"></label>
+      <label>Password<input id="p" type="password" required autocomplete="current-password"></label>
+      <button class="btn lg">Log in</button><p class="err" id="err"></p>
+    </form>
+    <p class="muted">No password yet? Open the private link your landlord sent you and set one there.</p>
+  </main>
+  <footer><a href="/legal/privacy-tenant.html" style="font-weight:600">Privacy notice</a></footer>
+</div>
+<script src="/shared.js"></script>
+<script>
+async function go(ev) { ev.preventDefault(); err.textContent = ""; try { const r = await api("/auth/tenant-login", { method: "POST", body: { email: e.value, password: p.value } }); location.href = r.url; } catch (x) { err.textContent = x.message; } }
+</script>
+</body>
+</html>

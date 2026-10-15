@@ -1,0 +1,47 @@
+/** Creates a demo owner with sample apartments on first start (empty database). Login: demo@soggiorno.test / demo1234 */
+import bcrypt from "bcryptjs";
+import { db, token, encrypt } from "./db.js";
+import { DEFAULT_STEPS } from "./jobs/reminders.js";
+import fs from "node:fs";
+
+export function seedIfEmpty() {
+  if (db.prepare("SELECT COUNT(*) c FROM owners").get().c) { backfillDemoPhotos(); return; }
+  const o = db.prepare("INSERT INTO owners (name,email,password_hash) VALUES (?,?,?)").run("Demo Host", "demo@soggiorno.test", bcrypt.hashSync("demo1234", 10)).lastInsertRowid;
+  db.prepare("INSERT INTO reminder_settings (owner_id,enabled,steps_json) VALUES (?,1,?)").run(o, JSON.stringify(DEFAULT_STEPS));
+  const A = db.prepare("INSERT INTO apartments (owner_id,type,name,city,address,checkin,checkout,access_notes,rent,utilities,deposit,due_day) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)");
+  const st1 = A.run(o, "ST", "Casa Lumière", "Florence", "Via dei Serragli 14", "15:00", "10:30", "Green door, ring “Lumière”. Key box left of the door, code 4821.", 0, 0, 0, 1).lastInsertRowid;
+  const st2 = A.run(o, "ST", "Loft Navigli", "Milan", "Ripa di Porta Ticinese 55", "16:00", "11:00", "Gate code 1177#, lift to 4th floor.", 0, 0, 0, 1).lastInsertRowid;
+  const lt1 = A.run(o, "LT", "Via Pastrengo 8", "Turin", "Via Pastrengo 8, 3rd floor", "", "", "", 850, 120, 2550, 5).lastInsertRowid;
+  const lt2 = A.run(o, "LT", "Corso Garibaldi 21", "Milan", "Corso Garibaldi 21", "", "", "", 1450, 180, 4350, 1).lastInsertRowid;
+  const P = db.prepare("UPDATE apartments SET photo=? WHERE id=?");
+  P.run("/img/apt-balcony.jpg", st1); P.run("/img/apt-lounge.jpg", st2); P.run("/img/apt-living.jpg", lt1);
+  const B = db.prepare("INSERT INTO bookings (apartment_id,guest_name,email,from_date,to_date,pax,token,status) VALUES (?,?,?,?,?,?,?,?)");
+  const d = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+  B.run(st1, "M. Weber", "weber@example.com", d(2), d(5), 2, token(), "confirmed");
+  B.run(st1, "A. Novak", "novak@example.com", d(-9), d(-4), 2, token(), "filed");
+  B.run(st2, "S. Dupont", "dupont@example.com", d(-3), d(1), 1, token(), "confirmed");
+  const T = db.prepare("INSERT INTO tenants (apartment_id,name,email,phone,since,token) VALUES (?,?,?,?,?,?)");
+  T.run(lt1, "Elena Conti", "elena.conti@example.it", "+39 333 0000000", "2025-03-01", token());
+  T.run(lt2, "P. Bianchi", "p.bianchi@example.it", "", "2024-09-01", token());
+  const p = new Date().toISOString().slice(0, 7);
+  const prev = new Date(new Date().setMonth(new Date().getMonth() - 1)).toISOString().slice(0, 7);
+  db.prepare("INSERT INTO invoices (tenant_id,period,amount,due_date,status,paid_at,paid_via) VALUES (1,?,970,?,'paid',?,'bank transfer')").run(prev, prev + "-05", prev + "-03T10:00:00Z");
+  db.prepare("INSERT INTO invoices (tenant_id,period,amount,due_date,status) VALUES (1,?,970,?,'overdue')").run(p, p + "-05");
+  db.prepare("INSERT INTO invoices (tenant_id,period,amount,due_date,status,paid_at,paid_via) VALUES (2,?,1630,?,'paid',?,'stripe')").run(p, p + "-01", p + "-01T09:00:00Z");
+  for (const [m, amt] of [["-09", 318], ["-08", 489], ["-07", 441], ["-06", 372]]) {
+    const yr = new Date().getFullYear();
+    db.prepare("INSERT INTO tax_payments (apartment_id,period,amount,paid_at,reference) VALUES (?,?,?,?,?)").run(st1, `${yr}${m}`, amt, `${yr}${m}-28T12:00:00Z`, "F24");
+  }
+  db.prepare("INSERT INTO portals (owner_id,type,name,url,mode) VALUES (?,?,?,?,?)").run(o, "alloggiati", "Polizia di Stato · Alloggiati Web", "https://alloggiatiweb.poliziadistato.it", "api");
+  const demoRecipe = fs.readFileSync(new URL("../recipes/demo-portal.json", import.meta.url), "utf8");
+  db.prepare("INSERT INTO portals (owner_id,type,name,url,mode,recipe,credentials_enc) VALUES (?,?,?,?,?,?,?)").run(o, "comune", "Comune di Esempio · demo portal", "http://localhost:3000/demo-portal", "recipe", demoRecipe, encrypt({ user: "demo", password: "demo" }));
+  console.log("Seeded demo data. Login: demo@soggiorno.test / demo1234");
+}
+if (process.argv[1] && process.argv[1].endsWith("seed.js")) seedIfEmpty();
+
+/** Databases created before 0.3.1 have no photos: give the untouched demo apartments their example pictures once. */
+function backfillDemoPhotos() {
+  const demo = db.prepare("SELECT id FROM owners WHERE email='demo@soggiorno.test'").get(); if (!demo) return;
+  const P = db.prepare("UPDATE apartments SET photo=? WHERE owner_id=? AND name=? AND photo IS NULL");
+  P.run("/img/apt-balcony.jpg", demo.id, "Casa Lumière"); P.run("/img/apt-lounge.jpg", demo.id, "Loft Navigli"); P.run("/img/apt-living.jpg", demo.id, "Via Pastrengo 8");
+}

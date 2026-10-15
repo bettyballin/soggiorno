@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Soggiorno · New password</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<div class="gwrap" style="max-width:440px">
+  <header><span class="brand"><svg width="20" height="20" viewBox="0 0 22 22" fill="none" aria-hidden="true"><rect x="1" y="1" width="20" height="20" rx="6" fill="#1f3a8a"></rect><path d="M6 12.5 11 7l5 5.5" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path><path d="M8 11v4.5h6V11" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg>Soggiorno</span></header>
+  <main>
+    <h1 class="title">Choose a new password</h1>
+    <form style="display:grid;gap:12px" onsubmit="go(event)"><label>New password (8+)<input id="p" type="password" required autocomplete="new-password"></label><button class="btn lg">Save and log in</button><p class="err" id="err"></p></form>
+  </main>
+</div>
+<script src="/shared.js"></script>
+<script>
+async function go(ev) { ev.preventDefault(); try { await api("/auth/reset", { method: "POST", body: { token: location.pathname.split("/").pop(), password: p.value } }); location.href = "/"; } catch (x) { err.textContent = x.message; } }
+</script>
+</body>
+</html>

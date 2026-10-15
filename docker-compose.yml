@@ -1,0 +1,51 @@
+# One command on any EU VPS:  cp .env.example .env  →  set DOMAIN + APP_SECRET  →  docker compose up -d --build
+# Caddy obtains and renews the Let's Encrypt certificate automatically. Set DOMAIN=localhost to run without TLS.
+services:
+  app:
+    build:
+      context: .
+      target: ${APP_TARGET:-base}      # base = no browser; set APP_TARGET=browser to include Playwright for recipes
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DB_PATH: /app/data/soggiorno.db
+      UPLOAD_DIR: /app/uploads
+      BACKUP_DIR: /app/data/backups
+      BASE_URL: ${BASE_URL:-https://${DOMAIN:-localhost}}
+    volumes:
+      - ./data:/app/data
+      - ./uploads:/app/uploads
+    expose: ["3000"]
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [app]
+  # ---- optional local AI: docker compose --profile ai up -d  (pulls AI_MODEL on first start) ----
+  ollama:
+    image: ollama/ollama
+    profiles: ["ai"]
+    restart: unless-stopped
+    volumes:
+      - ollama:/root/.ollama
+    expose: ["11434"]
+    # GPU (optional, much faster): uncomment and install the NVIDIA container toolkit
+    # deploy: { resources: { reservations: { devices: [{ driver: nvidia, count: all, capabilities: [gpu] }] } } }
+  ollama-pull:
+    image: ollama/ollama
+    profiles: ["ai"]
+    depends_on: [ollama]
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: ["/bin/sh", "-c", "sleep 5 && ollama pull ${AI_MODEL:-qwen3-vl:8b}"]
+    restart: "no"
+volumes:
+  caddy_data:
+  caddy_config:
+  ollama:

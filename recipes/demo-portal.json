@@ -1,0 +1,15 @@
+{
+  "name": "Demo portal (Comune di Esempio) – built into the app at /demo-portal",
+  "start": "http://localhost:3000/demo-portal/login",
+  "steps": [
+    { "action": "fill", "selector": "#username", "value": "{{user}}" },
+    { "action": "fill", "selector": "#password", "value": "{{password}}" },
+    { "action": "click", "selector": "button[type=submit]" },
+    { "action": "select", "selector": "#periodo", "value": "{{period}}" },
+    { "action": "fill", "selector": "#arrivi", "value": "{{arrivals}}" },
+    { "action": "fill", "selector": "#pernottamenti", "value": "{{taxable_nights}}" },
+    { "action": "fill", "selector": "#importo", "value": "{{amount}}" },
+    { "action": "pause" },
+    { "action": "click", "selector": "#invia" }
+  ]
+}

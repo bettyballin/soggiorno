@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Soggiorno · Check-in</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/app.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Crect x='1' y='1' width='20' height='20' rx='6' fill='%231f3a8a'/%3E%3Cpath d='M6 12.5 11 7l5 5.5M8 11v4.5h6V11' stroke='%23fff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E">
+</head>
+<body>
+<div class="gwrap">
+  <header><span class="brand"><svg width="20" height="20" viewBox="0 0 22 22" fill="none" aria-hidden="true"><rect x="1" y="1" width="20" height="20" rx="6" fill="#1f3a8a"></rect><path d="M6 12.5 11 7l5 5.5" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path><path d="M8 11v4.5h6V11" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg>Soggiorno<span class="muted" id="sub" style="font-weight:500;font-size:12.5px;margin-left:4px"></span></span><nav class="seg" id="langs" aria-label="Language"></nav></header>
+  <main id="main"><p class="muted">Loading…</p></main>
+  <footer id="foot"></footer>
+</div>
+<script src="/shared.js"></script>
+<script src="/i18n.js"></script>
+<script>
+const token = location.pathname.split("/").pop(); let B;
+async function load() {
+  try { B = await api("/guest/" + token); } catch (e) { document.getElementById("main").innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+  setLang(B.lang || detectLang());
+  if (new URLSearchParams(location.search).get("paid")) { toast(t("paid_thanks")); history.replaceState({}, "", location.pathname); }
+  render();
+}
+function chooseLang(l) { setLang(l); api(`/guest/${token}/times`, { method: "PUT", body: { lang: l } }); render(); }
+function render() {
+  document.getElementById("sub").textContent = "";
+  document.getElementById("langs").innerHTML = ["it", "en", "de"].map(l => `<button class="${LANG === l ? "on" : ""}" onclick="chooseLang('${l}')">${l.toUpperCase()}</button>`).join("");
+  const done = B.guests.length >= B.pax, taxDone = B.tax_paid || B.tax.total <= 0;
+  const cam = `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"></path><circle cx="12" cy="13" r="3.5"></circle></svg>`;
+  const lock = `<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>`;
+  document.getElementById("main").innerHTML = `
+   ${B.photo ? `<img class="hero-photo" src="${esc(B.photo)}" alt="">` : ""}
+   <div style="display:flex;flex-direction:column;gap:4px"><span class="eyebrow">${t("your_stay")}</span><h1 class="title">${esc(B.apt_name)}</h1><span class="muted">${esc(B.address)}, ${esc(B.city)} · ${B.from_date} → ${B.to_date} · ${B.pax} ${t("guests")} · ${B.nights} ${t("nights")}</span></div>
+   <ol class="steps">
+    <li class="${done ? "done" : "now"}"><span class="n">${done ? "✓" : "1"}</span><span class="t"><b>${t("step_ids")}</b><span>${B.guests.length}/${B.pax}</span></span>${done ? pill("good", t("done")) : pill("warn", t("open"))}</li>
+    <li class="${B.id_verified ? "done" : done ? "now" : ""}"><span class="n">${B.id_verified ? "✓" : "2"}</span><span class="t"><b>${t("step_video")}</b><span>${t("step_video_hint")}</span></span>${B.id_verified ? pill("good", t("done")) : B.videoUrl ? `<a class="btn sm" href="${B.videoUrl}" target="_blank">${t("open_video")}</a>` : `<span class="light small">${t("after_step1")}</span>`}</li>
+    <li class="${taxDone ? "done" : done && B.id_verified ? "now" : ""}"><span class="n">${taxDone ? "✓" : "3"}</span><span class="t"><b>${t("step_tax")}</b><span>${eur(B.tax.total)}${B.tax.lines.some(l => l.reason) ? " · " + t("exempt_applied") : ""}</span></span>${B.tax_paid ? pill("good", t("done")) : B.tax.total > 0 ? `<button class="btn sm dark" onclick="pay()">${t("pay")}</button>` : pill("good", t("nothing_due"))}</li>
+   </ol>
+   <section class="gsec"><h3>${t("ids_title")} <span class="tag">${B.guests.length}/${B.pax}</span></h3>
+    ${B.guests.length ? `<div class="docs" style="border:1px solid var(--line);border-radius:var(--r3);padding:0 14px">${B.guests.map(g => `<div class="doc"><div class="t"><b>${esc(g.surname)} ${esc(g.name)}</b><span>${g.birth_date} · ${esc(g.citizenship)} · ${t("doc_" + (g.doc_type || "other"))}${g.exemption ? " · " + t("exempt") + ": " + esc(g.exemption) : ""}</span></div><div class="actions">${pill("good", t("on_file"))}<button class="btn ghost sm" aria-label="remove" onclick="api('/guest/${token}/guests/${g.id}',{method:'DELETE'}).then(load)">✕</button></div></div>`).join("")}</div>` : ""}
+    ${done ? `<p class="muted">${t("all_registered")}</p>` : `<div class="examples">
+      <figure><div class="shot"><img src="/img/example-id-back.jpg" alt=""><span class="mrz-box" style="left:4%;top:64%;width:92%;height:30%"><i>${t("ex_mrz")}</i></span></div><figcaption>${t("ex_id")}</figcaption></figure>
+      <figure><div class="shot"><img src="/img/example-passport.jpg" alt=""><span class="mrz-box" style="left:5%;top:85%;width:90%;height:8%"><i>${t("ex_mrz")}</i></span></div><figcaption>${t("ex_passport")}</figcaption></figure>
+     </div><p class="lead">${t("upload_hint")}</p><input type="file" id="idfile" accept="image/*,.pdf" capture="environment" hidden onchange="uploaded(this)"><button class="btn lg" id="upBtn" onclick="document.getElementById('idfile').click()">${cam}${t("upload_for", { n: B.guests.length + 1 })}</button><p class="muted small" id="ocrMsg" style="text-align:center;min-height:1em"></p><button class="back" style="align-self:center" onclick="guestForm({})">${t("type_instead")}</button>`}
+   </section>
+   <form class="gsec" onsubmit="saveTimes(event)"><h3>${t("dates_title")}</h3>
+    <div class="row" style="align-items:stretch"><label style="flex:1">${t("arrival")}<input type="date" id="cin" value="${B.from_date}" required></label><label style="flex:1">${t("departure")}<input type="date" id="cout" value="${B.to_date}" required></label></div>
+    <label>${t("num_guests")}<input type="number" id="npax" min="1" max="12" value="${B.pax}"></label><button class="btn ghost" style="padding:11px 16px">${t("confirm")}</button></form>
+   <section class="gbox"><div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap"><h3>${t("access")}</h3>${B.access_notes ? "" : `<span class="muted small" style="display:inline-flex;align-items:center;gap:6px">${lock}${t("after_step1")}</span>`}</div>
+    <div class="kv"><span>${t("checkin_from")}</span><span>${esc(B.checkin)}</span><span>${t("checkout_by")}</span><span>${esc(B.checkout)}</span><span>${t("entrance")}</span><span>${B.access_notes ? esc(B.access_notes) : `<span class="light" style="font-weight:400">${t("access_after")}</span>`}</span></div></section>`;
+  document.getElementById("foot").innerHTML = `${t("legal_note", { days: B.deleteAfterDays })} <a href="/legal/privacy-guest.html?lang=${LANG}" target="_blank" style="font-weight:600">${t("privacy")}</a>`;
+}
+async function uploaded(inp) {
+  if (!inp.files.length) return;
+  const file = inp.files[0]; const btn = document.getElementById("upBtn"); if (btn) btn.disabled = true;
+  const prog = progress(document.getElementById("ocrMsg")); document.getElementById("ocrMsg").scrollIntoView({ block: "center", behavior: "smooth" });
+  const r = await readDocument(file, m => prog.say(m));
+  prog.stop(); if (btn) btn.disabled = false;
+  if (r.parsed) return guestForm(r.parsed, r.source);
+  guestForm({}, null, r.reason || "unreadable");
+}
+/** Progress bar + pulsing status while the photo is uploaded and read; the message changes with the elapsed time. */
+function progress(host) {
+  if (!host) return { say() {}, stop() {} };
+  host.innerHTML = `<div class="prog"><div class="bar"><i></i></div><p class="pulse"><span id="pMsg"></span> <span class="muted num" id="pSec"></span></p></div>`;
+  const t0 = Date.now(); let manual = null;
+  const tick = () => { const s = Math.round((Date.now() - t0) / 1000); host.querySelector("#pSec").textContent = s >= 5 ? t("wait_sec", { s }) : ""; host.querySelector("#pMsg").textContent = manual || (s < 3 ? t("wait_1") : s < 12 ? t("wait_2") : s < 100 ? t("wait_3") : t("wait_4")); };
+  tick(); const iv = setInterval(tick, 1000);
+  return { say(m) { manual = /%/.test(m) ? m : null; tick(); }, stop() { clearInterval(iv); host.innerHTML = ""; } };
+}
+/** Upload one photo (downscaled on the phone); the server reads the MRZ locally, then an AI if one is configured. */
+async function readDocument(file, say) {
+  say("");
+  const upload = file.type.startsWith("image/") ? await toJpeg(file, 2000, 0.8) : file;  // sharp enough for the MRZ letters
+  const fd = new FormData(); fd.append("file", upload, upload.name || file.name);
+  let r; try { r = await api(`/guest/${token}/id`, { method: "POST", body: fd }); } catch (e) { return { parsed: null, reason: e.message }; }
+  if (r.parsed) return { parsed: r.parsed, source: r.source };
+  return { parsed: null, reason: r.reason || "unreadable" };
+}
+function guestForm(p, source, failReason) {
+  const ex = B.exemptions.map(e => `<option value="${e}">${t("ex_" + e) || e}</option>`).join("");
+  const notice = source ? `<div class="notice info"><p>${t("read_from_" + source)}</p></div>`
+    : failReason ? `<div class="notice"><p><b>${t("read_fail")}</b> ${t(failReason === "no_mrz" || failReason === "ai_off" ? "read_fail_hint_mrz" : failReason === "ai_unreachable" ? "read_fail_hint_down" : "read_fail_hint")}</p><div class="actions"><button class="btn ghost sm" type="button" id="again">${t("try_other_photo")}</button><span class="muted small" id="againMsg"></span></div><input type="file" id="againFile" accept="image/*" capture="environment" hidden></div>`
+    : `<p class="muted">${t("as_on_document")}</p>`;
+  modal(`<h3>${t("guest_details")}</h3>${notice}
+   <details><summary style="cursor:pointer;font-size:12.5px;font-weight:600" class="muted">${t("paste_mrz")}</summary><textarea id="mrz" placeholder="P<ITAROSSI<<MARIO<<<<<…" style="min-height:60px;margin:6px 0"></textarea><button class="btn ghost sm" id="parse" type="button">${t("read_mrz")}</button></details>
+   <div class="row"><label style="flex:1">${t("surname")}<input id="gS" value="${esc(p.surname || "")}"></label><label style="flex:1">${t("given_names")}<input id="gN" value="${esc(p.name || "")}"></label></div>
+   <div class="row"><label style="flex:1;min-width:90px">${t("sex")}<select id="gX"><option value="">–</option><option ${p.sex === "M" ? "selected" : ""}>M</option><option ${p.sex === "F" ? "selected" : ""}>F</option></select></label><label style="flex:2;min-width:170px">${t("birth_date")}<input id="gB" type="date" value="${esc(p.birth_date || "")}"></label></div>
+   <label>${t("birth_place")}<input id="gP" value="${esc(p.birth_place || "")}"></label>
+   <div class="row"><label style="flex:1">${t("citizenship")}<input id="gC" value="${esc(p.citizenship || "")}" placeholder="ITA, DEU, Germany…"></label><label style="flex:1">${t("document")}<select id="gT"><option value="passport" ${p.doc_type === "passport" ? "selected" : ""}>${t("doc_passport")}</option><option value="id_card" ${p.doc_type === "id_card" ? "selected" : ""}>${t("doc_id_card")}</option><option value="driving_licence" ${p.doc_type === "driving_licence" ? "selected" : ""}>${t("doc_driving_licence")}</option></select></label></div>
+   <div class="row"><label style="flex:1">${t("doc_number")}<input id="gD" value="${esc(p.doc_number || "")}"></label><label style="flex:1">${t("issued_by")}<input id="gI" value="${esc(p.doc_issuer || "")}"></label></div>
+   <label>${t("exemption")}<select id="gE"><option value="">${t("ex_none")}</option>${ex}</select></label>
+   <p class="err" id="gErr"></p><button class="btn lg" id="gGo">${t("save_guest")}</button>`, m => {
+    const again = m.querySelector("#again"); if (again) { again.onclick = () => m.querySelector("#againFile").click(); m.querySelector("#againFile").onchange = async ev => { if (!ev.target.files.length) return; const pr = progress(m.querySelector("#againMsg")); const r = await readDocument(ev.target.files[0], x => pr.say(x)); pr.stop(); if (r.parsed) { fillForm(m, r.parsed); m.querySelector("#againMsg").textContent = t("read_from_" + r.source); } else m.querySelector("#againMsg").textContent = t("read_fail"); }; }
+    m.querySelector("#parse").onclick = async () => { try { const r = await api(`/guest/${token}/mrz`, { method: "POST", body: { mrz: m.querySelector("#mrz").value } }); if (!r.parsed) throw new Error(t("mrz_fail")); m.remove(); guestForm(r.parsed, "mrz"); } catch (e) { m.querySelector("#gErr").textContent = e.message; } };
+    m.querySelector("#gGo").onclick = async () => { const v = s => m.querySelector(s).value; try { await api(`/guest/${token}/guests`, { method: "POST", body: { surname: v("#gS"), name: v("#gN"), sex: v("#gX"), birth_date: v("#gB"), birth_place: v("#gP"), citizenship: v("#gC"), doc_type: v("#gT"), doc_number: v("#gD"), doc_issuer: v("#gI"), exemption: v("#gE") || null } }); m.remove(); load(); } catch (e) { m.querySelector("#gErr").textContent = e.message; } };
+  });
+}
+function fillForm(m, p) {
+  const set = (id, v) => { if (v) m.querySelector(id).value = v; };
+  set("#gS", p.surname); set("#gN", p.name); set("#gB", p.birth_date); set("#gP", p.birth_place); set("#gC", p.citizenship); set("#gD", p.doc_number); set("#gI", p.doc_issuer);
+  if (p.sex) m.querySelector("#gX").value = p.sex; if (p.doc_type) m.querySelector("#gT").value = p.doc_type;
+}
+async function saveTimes(e) { e.preventDefault(); await api(`/guest/${token}/times`, { method: "PUT", body: { from_date: cin.value, to_date: cout.value, pax: npax.value } }); toast(t("saved")); load(); }
+async function pay() { const r = await api(`/guest/${token}/pay`, { method: "POST" }); if (r.url) location.href = r.url; }
+load();
+</script>
+</body>
+</html>

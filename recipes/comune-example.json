@@ -1,0 +1,16 @@
+{
+  "name": "Example comune tourist-tax portal (supervised)",
+  "start": "https://example-comune.it/imposta-soggiorno/login",
+  "steps": [
+    { "action": "fill", "selector": "#username", "value": "{{user}}" },
+    { "action": "fill", "selector": "#password", "value": "{{password}}" },
+    { "action": "click", "selector": "button[type=submit]" },
+    { "action": "goto", "value": "https://example-comune.it/imposta-soggiorno/dichiarazione" },
+    { "action": "select", "selector": "#periodo", "value": "{{period}}" },
+    { "action": "fill", "selector": "#pernottamenti", "value": "{{taxable_nights}}" },
+    { "action": "fill", "selector": "#importo", "value": "{{amount}}" },
+    { "action": "screenshot" },
+    { "action": "pause" },
+    { "action": "click", "selector": "#invia" }
+  ]
+}

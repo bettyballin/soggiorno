@@ -1,0 +1,35 @@
+{
+  "name": "soggiorno",
+  "version": "0.4.1",
+  "description": "Rental compliance and payments service for Italy: guest check-in, police/ISTAT/comune filings, long-term rent collection with Stripe and automatic reminders.",
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "seed": "node src/seed.js",
+    "reminders": "node src/jobs/reminders.js",
+    "record": "node bin/record.js",
+    "jobs": "node src/jobs/scheduler.js",
+    "ai:check": "node bin/ai-check.js",
+    "backup": "node -e \"import('./src/jobs/scheduler.js').then(m=>console.log(m.backup()))\"",
+    "test": "DB_PATH=./data/test.db node --test test/*.test.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "cookie-session": "^2.1.0",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "multer": "^2.0.1",
+    "node-cron": "^3.0.3",
+    "nodemailer": "^6.9.16",
+    "stripe": "^17.5.0",
+    "tesseract.js": "^7.0.0"
+  },
+  "optionalDependencies": {
+    "playwright": "^1.49.0"
+  },
+  "engines": {
+    "node": ">=22.13"
+  }
+}

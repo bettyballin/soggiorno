@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Soggiorno · Tenant</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/app.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Crect x='1' y='1' width='20' height='20' rx='6' fill='%231f3a8a'/%3E%3Cpath d='M6 12.5 11 7l5 5.5M8 11v4.5h6V11' stroke='%23fff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E">
+</head>
+<body>
+<div class="gwrap">
+  <header><span class="brand"><svg width="20" height="20" viewBox="0 0 22 22" fill="none" aria-hidden="true"><rect x="1" y="1" width="20" height="20" rx="6" fill="#1f3a8a"></rect><path d="M6 12.5 11 7l5 5.5" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path><path d="M8 11v4.5h6V11" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg>Soggiorno<span class="muted" id="sub" style="font-weight:500;font-size:12.5px;margin-left:4px"></span></span><nav class="seg" id="langs" aria-label="Language"></nav></header>
+  <main id="main"><p class="muted">Loading…</p></main>
+  <footer id="foot"></footer>
+</div>
+<script src="/shared.js"></script>
+<script src="/i18n.js"></script>
+<script>
+const token = location.pathname.split("/").pop(); let T0;
+async function load() {
+  try { T0 = await api("/tenant/" + token); } catch (e) { document.getElementById("main").innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+  setLang(T0.tenant.lang || detectLang());
+  const q = new URLSearchParams(location.search);
+  if (q.get("paid")) toast(t("paid_thanks")); if (q.get("autopay")) toast(t("autopay_saved"));
+  if (q.toString()) history.replaceState({}, "", location.pathname);
+  render();
+}
+function chooseLang(l) { setLang(l); api(`/tenant/${token}/lang`, { method: "PUT", body: { lang: l } }); render(); }
+function render() {
+  const a = T0.apartment, open = T0.invoices.find(i => i.status !== "paid"), up = T0.documents.filter(d => d.uploaded).length, dep = T0.deposit;
+  const net = dep.amount - dep.deductions.reduce((s, d) => s + (+d.amount || 0), 0);
+  document.getElementById("sub").textContent = "";
+  document.getElementById("langs").innerHTML = ["it", "en", "de"].map(l => `<button class="${LANG === l ? "on" : ""}" onclick="chooseLang('${l}')">${l.toUpperCase()}</button>`).join("");
+  document.getElementById("main").innerHTML = `
+   ${a.photo ? `<img class="hero-photo" src="${esc(a.photo)}" alt="">` : ""}
+   <div style="display:flex;flex-direction:column;gap:4px"><span class="eyebrow">${t("your_home")}</span><h1 class="title">${esc(a.name)}</h1><span class="muted">${esc(a.address)}, ${esc(a.city)} · ${t("lease_since")} ${T0.tenant.since} · ${esc(T0.tenant.name)}</span></div>
+   ${T0.lastReminder && open ? `<div class="notice"><p><b>${t("reminder")}</b> ${t("reminder_text", { period: open.period, amount: eur(open.amount), due: open.due_date })}</p><span class="muted small">${t("sent")} ${T0.lastReminder.sent_at.slice(0, 16)}</span></div>` : ""}
+   <section class="gbox">${open ? `<span class="eyebrow">${open.period}</span><h3>${t("rent_due")}</h3><div><b class="num" style="font-size:24px;letter-spacing:-.02em">${eur(open.amount)}</b><span class="muted" style="margin-left:8px">${t("due_on")} ${open.due_date}</span></div><button class="btn lg stripe" onclick="pay(${open.id})">${t("pay_rent", { amount: eur(open.amount) })}</button><p class="muted small">${t("stripe_note")}</p>` : `<h3>${t("all_paid")}</h3><p class="muted">${t("nothing_due_now")}</p>`}</section>
+   <section class="gsec"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap"><h3>${t("docs_title")}</h3><span class="muted small">${t("docs_uploaded", { n: up, total: T0.documents.length })}</span></div>
+    <p class="muted">${t("docs_note")}</p>
+    <div class="docs" style="border:1px solid var(--line);border-radius:var(--r3);padding:0 14px">${T0.documents.map(d => `<div class="doc"><div class="t"><b>${t("d_" + d.kind)}</b><span>${d.uploaded ? "✓ " + esc(d.uploaded.original_name) + " · " + d.uploaded.uploaded_at.slice(0, 10) + (d.uploaded.note ? " · " + esc(d.uploaded.note) : "") : t("d_" + d.kind + "_h")}</span></div><div class="actions">${d.uploaded ? (d.uploaded.status === "accepted" ? pill("good", t("accepted")) : d.uploaded.status === "rejected" ? pill("bad", t("rejected")) : pill("", t("received"))) : ""}<button class="btn ghost sm" onclick="pick('${d.kind}')">${d.uploaded ? t("replace") : t("upload")}</button></div></div>`).join("")}</div>
+    <input type="file" id="docfile" hidden accept="image/*,.pdf" onchange="uploadDoc(this)"></section>
+   <section class="gbox"><h3>${t("lease")}</h3><div class="kv"><span>${t("monthly_rent")}</span><span class="num">${eur(a.rent)}</span><span>${t("utilities")}</span><span class="num">${eur(a.utilities)}</span><span>${t("due")}</span><span>${a.due_day}. ${t("of_each_month")}</span><span>${t("landlord")}</span><span>${esc(T0.owner.name)} · ${esc(T0.owner.email)}</span></div></section>
+   <section class="gbox"><h3>${t("deposit")}</h3><div class="kv"><span>${t("amount")}</span><span class="num">${eur(dep.amount)}</span><span>${t("dep_received")}</span><span>${dep.received_at || "–"}</span><span>${t("dep_returned")}</span><span>${dep.returned_at || "–"}</span>${dep.deductions.length ? `<span>${t("dep_deductions")}</span><span>${dep.deductions.map(d => `${esc(d.what)}: ${eur(d.amount)}`).join("<br>")}<br><b class="num">${t("dep_net")}: ${eur(net)}</b></span>` : ""}</div></section>
+   <section class="gsec"><h3>${t("history")}</h3><div class="tablewrap"><table><thead><tr><th>${t("month")}</th><th class="r">${t("amount")}</th><th>${t("status")}</th></tr></thead><tbody>${T0.invoices.map(i => `<tr><td>${i.period}</td><td class="r num">${eur(i.amount)}</td><td>${statusPill(i.status)}${i.paid_at ? `<br><span class="muted small">${t("paid_on")} ${i.paid_at.slice(0, 10)} · <a href="/api/tenant/${token}/invoices/${i.id}/receipt" target="_blank">${t("receipt")}</a></span>` : `<br><span class="muted small">${t("due_on")} ${i.due_date}</span>`}</td></tr>`).join("")}</tbody></table></div></section>
+   <section class="gbox"><h3>${t("autopay")}</h3><p class="muted">${t("autopay_text")}</p>${T0.tenant.autopay ? `<div class="actions">${pill("good", t("autopay_on"))}<button class="btn ghost sm" onclick="api('/tenant/${token}/autopay',{method:'POST',body:{enabled:false}}).then(load)">${t("disable_autopay")}</button></div>` : `<button class="btn ghost" onclick="api('/tenant/${token}/autopay',{method:'POST',body:{enabled:true}}).then(r=>{if(r.url)location.href=r.url})">${t("enable_autopay")}</button>`}</section>
+   <section class="gbox"><h3>${t("login")}</h3><p class="muted">${T0.tenant.hasPassword ? t("login_has_pw", { url: "<a href='/tenant-login'>/tenant-login</a>", email: esc(T0.tenant.email) }) : t("login_no_pw")}</p><div class="row"><label style="flex:1">${T0.tenant.hasPassword ? t("new_password") : t("password8")}<input type="password" id="pw" autocomplete="new-password"></label><button class="btn ghost" onclick="setPw()">${t("save")}</button></div></section>`;
+  document.getElementById("foot").innerHTML = `<a href="/legal/privacy-tenant.html?lang=${LANG}" target="_blank" style="font-weight:600">${t("privacy")}</a>`;
+}
+let kind = null;
+function pick(k) { kind = k; const f = document.getElementById("docfile"); f.value = ""; f.click(); }
+async function uploadDoc(inp) { if (!inp.files.length) return; const fd = new FormData(); fd.append("file", inp.files[0]); await api(`/tenant/${token}/documents/${kind}`, { method: "POST", body: fd }); toast(t("doc_received_toast")); load(); }
+async function setPw() { try { await api(`/tenant/${token}/password`, { method: "PUT", body: { password: document.getElementById("pw").value } }); toast(t("password_saved")); load(); } catch (e) { toast(e.message); } }
+async function pay(id) { const r = await api(`/tenant/${token}/invoices/${id}/pay`, { method: "POST" }); if (r.url) location.href = r.url; else load(); }
+load();
+</script>
+</body>
+</html>
