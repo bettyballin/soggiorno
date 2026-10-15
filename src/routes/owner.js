@@ -294,6 +294,7 @@ r.post("/portals/builder/start", async (req, res) => {
   const { url, type, credentials, apartment_id, portal_id } = req.body; if (!/^https?:\/\//.test(url || "")) return res.status(400).json({ error: "portal URL required" });
   const portal = portal_id ? db.prepare("SELECT * FROM portals WHERE id=? AND owner_id=?").get(portal_id, req.ownerId) : null;
   const creds = credentials?.user ? credentials : (portal && decrypt(portal.credentials_enc)) || {};
+  if (portal?.credentials_enc && !creds.user) return res.status(400).json({ error: "The stored login for this portal cannot be read (APP_SECRET in .env changed since it was saved). Open Settings and enter username and password again." });
   const a = apartment_id ? apt(req, apartment_id) : db.prepare("SELECT * FROM apartments WHERE owner_id=? AND type='ST' ORDER BY id").get(req.ownerId);
   const period = new Date(Date.now() - 15 * 864e5).toISOString().slice(0, 7);
   const data = { ...(a ? portalData(a, period) : { period, amount: "1.00", taxable_nights: 1, arrivals: 1, guests: 1, presences: 1, apartment: "Test" }), user: creds.user || "", password: creds.password || "" };
