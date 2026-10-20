@@ -1,6 +1,6 @@
 {
   "name": "soggiorno",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "Rental compliance and payments service for Italy: guest check-in, police/ISTAT/comune filings, long-term rent collection with Stripe and automatic reminders.",
   "type": "module",
   "main": "src/server.js",
