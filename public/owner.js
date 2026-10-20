@@ -399,7 +399,7 @@ function builderWizard(portal, creds) {
   const render = () => {
     const ratio = Math.min(1, 760 / page.size.w);
     body.innerHTML = `<div class="wzPages">${pagesDone.map((t, i) => `<span class="done">✓ Page ${i + 1}: ${esc(t)}</span>`).join("")}<span class="now">Page ${page.n}: ${esc(page.title || page.url)}</span></div>
-     ${suggestion?.note ? `<div class="notice info"><p><b>AI:</b> ${esc(suggestion.note)}</p></div>` : ""}
+     ${suggestion?.note ? `<div class="notice info"><p><b>AI suggestion:</b> ${esc(suggestion.note)}</p></div>` : ""}
      <div class="wzShot" style="height:${Math.min(520, page.size.h * ratio)}px"><div style="position:relative;width:${Math.round(page.size.w * ratio)}px;height:${Math.round(page.size.h * ratio)}px"><img src="/api/owner/shots/${page.shot}" alt="" style="width:100%;display:block">
       ${page.controls.map(c => `<a class="pin ${choices[c.id]?.action ? "on" : ""}" href="#wzRow${c.id}" style="left:${Math.round(c.box.x * ratio)}px;top:${Math.round(c.box.y * ratio)}px" title="${esc(c.label)}">${c.id}</a><i class="box ${choices[c.id]?.action ? "on" : ""}" style="left:${Math.round(c.box.x * ratio)}px;top:${Math.round(c.box.y * ratio)}px;width:${Math.round(c.box.w * ratio)}px;height:${Math.round(c.box.h * ratio)}px"></i>`).join("")}</div></div>
      <p class="muted small">Every field and button on this page is numbered. Say what goes into the ones that matter; leave the rest alone. Mark the button that finally submits the declaration as <b>SUBMIT</b> — it is never pressed during set-up, and every month you approve the filled form before it is pressed.</p>
@@ -412,14 +412,18 @@ function builderWizard(portal, creds) {
     body.querySelectorAll(".wzFile").forEach(el => el.onchange = async () => { if (!el.files.length) return; const fd = new FormData(); fd.append("file", el.files[0]); try { const r = await api(`/owner/portals/builder/${S}/file`, { method: "POST", body: fd }); choices[+el.dataset.id].value = r.value; render(); } catch (e) { toast(e.message); } });
     body.querySelector("#wzNext").onclick = () => apply(); body.querySelector("#wzFinish").onclick = finish; body.querySelector("#wzBack").onclick = back;
     const ask = body.querySelector("#wzAsk"); if (ask) ask.onclick = async () => { ask.disabled = true; ask.textContent = "Thinking…"; try { suggestion = await api(`/owner/portals/builder/${S}/suggest`, { method: "POST", body: { feedback: body.querySelector("#wzFb").value } }); takeSuggestion(); render(); } catch (e) { toast(e.message); ask.disabled = false; ask.textContent = "Ask the AI again"; } };
-    const au = body.querySelector("#wzAuto"); if (au) au.onclick = () => { auto = true; apply(); };
+    const au = body.querySelector("#wzAuto"); if (au) au.onclick = async () => {
+      auto = true;
+      if (!stepsOut().length) { au.disabled = true; au.textContent = "Thinking…"; try { suggestion = await api(`/owner/portals/builder/${S}/suggest`, { method: "POST", body: { feedback: body.querySelector("#wzFb")?.value || "" } }); takeSuggestion(); render(); } catch (e) { auto = false; toast(e.message); render(); return; } }
+      apply();
+    };
   };
   const takeSuggestion = () => { choices = {}; for (const st of suggestion?.steps || []) choices[st.control] = { action: st.submit ? "click" : st.action, value: st.value || "", submit: !!st.submit, ai: true }; };
   const show = r => { page = r.page; suggestion = r.suggestion; if (r.choices) { choices = {}; for (const st of r.choices) choices[st.control] = { ...st }; } else takeSuggestion(); m.querySelector("#wzRestart").hidden = false; sub.textContent = page.url; render(); };
   const stepsOut = () => page.controls.filter(c => choices[c.id]?.action).map(c => ({ control: c.id, action: choices[c.id].action, value: (choices[c.id].value || "").trim(), submit: !!choices[c.id].submit }));
   const apply = async () => {
     const steps = stepsOut().filter(st => st.value !== "__fixed");
-    if (!steps.length) { auto = false; return toast(auto ? "The AI found nothing to do on this page — take over." : "Choose at least one field or button first"); }
+    if (!steps.length) { const wasAuto = auto; auto = false; return toast(wasAuto ? (suggestion?.note || "The AI found nothing to do on this page — take over.") : "Choose at least one field or button first"); }
     const btn = body.querySelector("#wzNext"); btn.disabled = true; btn.textContent = auto ? "AI is filling in…" : "Working…";
     try {
       const r = await api(`/owner/portals/builder/${S}/apply`, { method: "POST", body: { steps } });

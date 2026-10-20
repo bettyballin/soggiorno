@@ -82,7 +82,9 @@ export async function runRecipe(recipe, data, { supervised = true, shotDir = pat
       };
       try { await exec(); }
       catch (e) {
-        if (!st.selector || !aiEnabled()) throw e;
+        // only a control that can no longer be found is worth an AI repair; missing files, bad values etc. are not
+        if (!st.selector || !aiEnabled() || !/Timeout|waiting for|strict mode|resolved to|not found|No element|not visible|not an <input>|not a <select>/i.test(e.message)) throw e;
+        console.error(`step ${st.action} ${st.selector} failed: ${e.message.split("\n")[0]} — asking the AI for a new selector`);
         let fix = null;
         try { fix = await repairSelector({ action: st.action, selector: st.selector, value: st.value }, await summarizeControls(page)); } catch (ai) { console.error("ai repair", ai.message); }
         if (!fix) throw e;
@@ -122,7 +124,7 @@ export async function discoverRecipe({ url, goal, data, maxPages = 6, shotDir = 
     await page.goto(url, { waitUntil: "domcontentloaded" });
     for (let i = 0; i < maxPages; i++) {
       const controls = await summarizeControls(page);
-      const prop = await proposeSteps(goal, page.url(), controls, PLACEHOLDERS, history);
+      const prop = await proposeSteps({ goal, url: page.url(), controls, history });
       const batch = (prop.steps || []).filter(s => s.action && (s.selector || s.action === "goto"));
       if (!batch.length) break;
       const last = prop.done ? batch.pop() : null;      // never execute the final submit

@@ -58,6 +58,7 @@ export function firstJson(text) {
 
 export async function ask({ system, prompt, image, maxTokens = 1500 }) {
   const p = cfg.aiProvider;
+  if (process.env.AI_DEBUG) console.log(`--- AI prompt (${prompt.length} chars) ---\n${system}\n${prompt}\n---`);
   if (p === "anthropic") {
     const content = [];
     if (image) content.push({ type: "image", source: { type: "base64", media_type: image.mime, data: image.data } });
@@ -116,7 +117,16 @@ export function warmUp() {
 }
 
 async function post(url, headers, body) {
-  const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body), signal: AbortSignal.timeout(cfg.aiTimeoutMs) });
+  let res;
+  try { res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body), signal: AbortSignal.timeout(cfg.aiTimeoutMs) }); }
+  catch (e) {
+    const code = e.cause?.code || e.name || "";
+    const where = new URL(url).origin;
+    if (/TimeoutError|AbortError/.test(code)) throw new Error(`AI did not answer within ${Math.round(cfg.aiTimeoutMs / 1000)} s (${where}) — the model may still be loading; try again or raise AI_TIMEOUT_MS`);
+    if (/ECONNREFUSED/.test(code)) throw new Error(`AI server not reachable at ${where}${isOllama() ? " — is Ollama running? Start it with: ollama serve (or open the Ollama app)" : ""}`);
+    if (/ECONNRESET|UND_ERR_SOCKET|EPIPE/.test(code)) throw new Error(`AI server at ${where} dropped the connection${isOllama() ? " — Ollama probably ran out of memory or crashed; check the Ollama app, close other big apps, or use a smaller model" : ""}`);
+    throw new Error(`AI request failed (${code || e.message}) at ${where}`);
+  }
   const j = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(`AI ${res.status}: ${(j.error?.message || JSON.stringify(j)).slice(0, 300)}`);
   return j;
@@ -211,10 +221,45 @@ export async function repairSelector(step, controls) {
 }
 
 /** Propose recipe steps for ONE page, given its controls and the goal. Used by the discovery loop. */
-export async function proposeSteps(goal, url, controls, placeholders, history) {
+/** The host's data, as the model should see it: one line per group, with the Italian words portals use. */
+export const PLACEHOLDER_GUIDE = `login: {{user}} username / e-mail (nome utente, codice) · {{password}}
+accommodation: {{apartment}} name (struttura, denominazione) · {{address}} (indirizzo) · {{city}} (comune) · {{cin}} · {{cir}} · {{owner_name}} (titolare, gestore) · {{owner_email}}
+declared month (periodo, mese/anno di riferimento, competenza) — take the format the field wants: {{period}} YYYY-MM · {{period_mm_yyyy}} MM/YYYY · {{period_month}} M · {{period_mm}} MM · {{period_year}} YYYY · {{period_name_it}} Italian month name · {{period_first_day}} {{period_last_day}} YYYY-MM-DD · {{period_first_day_it}} {{period_last_day_it}} DD/MM/YYYY
+today (data dichiarazione, data versamento): {{today}} YYYY-MM-DD · {{today_it}} DD/MM/YYYY
+counts: {{arrivals}} arrivals (arrivi) · {{arrivals_it}} Italian arrivals · {{arrivals_foreign}} foreign arrivals · {{guests}} guests (ospiti) · {{taxable_nights}} taxable nights (pernottamenti imponibili) · {{nights}} all nights (pernottamenti totali) · {{presences}} presences (presenze)
+money: {{amount}} tax due, decimal point (importo, imposta dovuta/versata) · {{amount_comma}} same with decimal comma
+files: {{file:receipt}} payment receipt PDF (ricevuta, quietanza) · {{file:istat_csv}} ISTAT CSV · {{file:guest_list_csv}} guest list CSV · {{file:guest_ids}} guest ID scans`;
+
+/**
+ * Map the numbered controls of one portal page to the host's placeholders and propose the steps for it.
+ * `controls` is the numbered list from builder.js; `history` what was done on earlier pages; `feedback` the
+ * host's correction for this page, if any.
+ */
+export async function proposeSteps({ goal, url, controls, history = [], feedback = "" }) {
+  const done = history.slice(-12).join("; ");
   return askJson({
-    system: "You write browser-automation recipes for filing forms on Italian municipal portals. Answer with JSON only.",
-    prompt: `Goal: ${goal}\nCurrent page: ${url}\nAlready done: ${JSON.stringify(history)}\nAvailable placeholders (use them literally as values): ${placeholders.join(", ")}\nControls on this page (CSS selector → description):\n${controls}\n\nReturn {"steps":[{"action":"fill|select|click|goto","selector":"css","value":"..."}], "done": true|false, "note": "..."}.\nRules: only use selectors from the list; fill credentials/numbers with placeholders; the step that submits the final declaration must be the LAST step and set "done": true; if this page is only navigation (menu, dashboard) return the click/goto that leads towards the goal and done:false; never invent values.`,
+    system: "You match the fields of a web form on an Italian municipal portal to a host's data placeholders. Answer with one JSON object only.",
+    prompt: `Task: ${goal}. The host runs your steps every month; real data replaces the placeholders.
+Page: ${url}${done ? `\nDone on earlier pages: ${done}` : ""}${feedback ? `\nHost feedback — follow it: ${feedback}` : ""}
+
+Placeholders:
+${PLACEHOLDER_GUIDE}
+
+Controls:
+${controls}
+
+Reply shape (numbers are examples):
+{"steps":[{"control":2,"action":"select","value":"{{period}}"},{"control":3,"action":"fill","value":"{{arrivals}}"},{"control":7,"action":"check","value":"true"},{"control":9,"action":"upload","value":"{{file:receipt}}"},{"control":11,"action":"click"}],"done":true,"note":"Declaration form: period, arrivals, receipt, then Invia."}
+
+Rules:
+- control = the number in [brackets]; action = fill | select | check | upload | click.
+- value = one {{…}} token copied from the Placeholders list. Never write a number, date, month or text of your own.
+- select: options that are months, years or dates → the period placeholder in the options' format (options like 2026-01 → {{period}}; 01/2026 → {{period_mm_yyyy}}; marzo → {{period_name_it}}). Any other select → one listed option value.
+- radio: check exactly ONE per group, the ordinary/standard one. checkbox (consent): "true".
+- Skip fields that are already filled (shown as = "…") and controls with no matching placeholder (search, print, logout).
+- Login page: {{user}}, {{password}}, then click the login button.
+- note: one sentence — what this page is and what you propose. Nothing has run yet.
+- End with the click that leads on and "done": false. Only when that click sends the final declaration: "done": true.`,
     maxTokens: 900,
   });
 }
