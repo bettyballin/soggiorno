@@ -85,7 +85,7 @@ r.post("/:token/guests", async (req, res) => {
   if (count + 1 >= req.booking.pax && !req.booking.video_room) {
     const room = "soggiorno-" + crypto.randomBytes(6).toString("hex");
     db.prepare("UPDATE bookings SET video_room=? WHERE id=?").run(room, req.booking.id);
-    await sendMail({ to: req.booking.owner_email, subject: `${req.booking.guest_name} completed check-in for ${req.booking.apt_name}`, text: `All ${req.booking.pax} guests have registered. Next step: identify them de visu before handing over access.\nVideo room (open it at the agreed time): ${cfg.videoBase}/${room}\nThen mark the booking as verified in your dashboard: ${cfg.baseUrl}/` });
+    await sendMail({ ownerId: db.prepare("SELECT owner_id FROM apartments WHERE id=?").get(req.booking.apt_id)?.owner_id, to: req.booking.owner_email, subject: `${req.booking.guest_name} completed check-in for ${req.booking.apt_name}`, text: `All ${req.booking.pax} guests have registered. Next step: identify them de visu before handing over access.\nVideo room (open it at the agreed time): ${cfg.videoBase}/${room}\nThen mark the booking as verified in your dashboard: ${cfg.baseUrl}/host` });
   }
   res.json({ ok: true });
 });

@@ -60,7 +60,7 @@ r.post("/:token/documents/:kind", upload.single("file"), async (req, res) => {
   db.prepare("DELETE FROM documents WHERE tenant_id=? AND kind=?").run(req.tenant.id, req.params.kind);
   db.prepare("INSERT INTO documents (tenant_id,kind,original_name,stored_name,mime,size,status) VALUES (?,?,?,?,?,?,'pending')").run(req.tenant.id, req.params.kind, req.file.originalname, req.file.filename, req.file.mimetype, req.file.size);
   const total = db.prepare("SELECT COUNT(*) c FROM documents WHERE tenant_id=?").get(req.tenant.id).c;
-  if (total >= TENANT_DOCS.length) await sendMail({ to: req.tenant.owner_email, subject: `${req.tenant.name} uploaded all tenancy documents`, text: `All ${total} documents for ${req.tenant.apt_name} are in. Review them in your dashboard: ${cfg.baseUrl}/` });
+  if (total >= TENANT_DOCS.length) await sendMail({ ownerId: db.prepare("SELECT owner_id FROM apartments WHERE id=?").get(req.tenant.apartment_id)?.owner_id, to: req.tenant.owner_email, subject: `${req.tenant.name} uploaded all tenancy documents`, text: `All ${total} documents for ${req.tenant.apt_name} are in. Review them in your dashboard: ${cfg.baseUrl}/host` });
   res.json({ ok: true });
 });
 

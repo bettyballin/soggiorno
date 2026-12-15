@@ -14,8 +14,10 @@ import guest from "./routes/guest.js";
 import tenant from "./routes/tenant.js";
 import pay from "./routes/pay.js";
 import demoPortal from "./routes/demoPortal.js";
+import site from "./routes/public.js";
 import { seedIfEmpty } from "./seed.js";
 import { rateLimit } from "./ratelimit.js";
+import { startPage, pageLang } from "./startPage.js";
 
 const app = express();
 app.set("trust proxy", 1);
@@ -35,23 +37,56 @@ app.use("/api/owner", owner);
 app.use("/api/guest", rateLimit({ windowMs: 60e3, max: 60 }), guest);
 app.use("/api/tenant", rateLimit({ windowMs: 60e3, max: 60 }), tenant);
 app.use("/api/pay", pay);
+app.use("/api/public", rateLimit({ windowMs: 60e3, max: 120 }), site);
 app.use("/demo-portal", demoPortal);
 app.get("/api/health", (_, res) => res.json({ ok: true, mocks, version: "0.4.1" }));
 
-// pages
+// pages: the town start page (Levanto) is served at /, the host app at /host
 const pub = path.resolve("public");
-app.use(express.static(pub, { extensions: ["html"] }));
+// one address for the start page: /levanto and /levanto.html lead to / (the query, e.g. ?lang=de, is kept)
+app.get(["/levanto", "/levanto.html"], (req, res) => res.redirect(302, "/" + req.url.slice(req.path.length)));
+app.use(express.static(pub, { extensions: ["html"], index: false }));
 // apartment photos uploaded by hosts: random file names, shown on the guest and tenant pages
 app.get("/photos/:name", (req, res) => { const p = path.join(cfg.uploadDir, "photos", path.basename(req.params.name)); if (!fs.existsSync(p)) return res.status(404).end(); res.setHeader("Cache-Control", "public, max-age=86400"); res.sendFile(path.resolve(p)); });
 app.get("/g/:token", (_, res) => res.sendFile(path.join(pub, "guest.html")));
 app.get("/t/:token", (_, res) => res.sendFile(path.join(pub, "tenant.html")));
 app.get("/tenant-login", (_, res) => res.sendFile(path.join(pub, "tenant-login.html")));
 app.get("/reset/:token", (_, res) => res.sendFile(path.join(pub, "reset.html")));
-app.get("/", (_, res) => res.sendFile(path.join(pub, "index.html")));
+// The start page leaves the server with the texts of the visitor's language already in it (src/startPage.js): the
+// language named in the address, else the one chosen earlier on this site (cookie sg_lang, set by the page's script),
+// else the browser's. The page needs no inline script or style, so it gets a strict content-security policy.
+const START_CSP = "default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+const savedLang = req => /(?:^|;\s*)sg_lang=([a-z]{2})(?:;|$)/.exec(req.headers.cookie || "")?.[1];
+app.get("/", (req, res) => {
+  const lang = pageLang(req.query.lang, req.headers["accept-language"], savedLang(req));
+  res.set({ "Content-Language": lang, Vary: "Accept-Language, Cookie", "Cache-Control": "no-cache", "Content-Security-Policy": START_CSP });
+  res.type("html").send(startPage(lang, cfg.baseUrl));
+});
+app.get("/host", (_, res) => res.sendFile(path.join(pub, "index.html")));
 
+// Express 4 does not catch a promise that an async route handler rejects, and Node then ends the whole process: one
+// failing mail server or one unexpected value would take the site down. Every route handler is wrapped once here,
+// after all routes are mounted, so that such an error reaches the error handler below like any other.
+const guard = fn => (fn.length > 3 ? fn : function (req, res, next) {
+  try { const p = fn.call(this, req, res, next); if (p && typeof p.catch === "function") p.catch(next); } catch (e) { next(e); }
+});
+const guardRoutes = stack => {
+  for (const layer of stack || []) {
+    if (layer.route) for (const l of layer.route.stack) l.handle = guard(l.handle);
+    else if (layer.handle && layer.handle.stack) guardRoutes(layer.handle.stack);
+  }
+};
+guardRoutes((app._router || app.router || {}).stack);
+
+// The admin hears about server errors, not about every malformed request a visitor sends, and at most ten times an
+// hour: the public pages are open to anyone, and a loop of bad requests must not fill the mailbox or the mail quota.
+const adminMails = { n: 0, until: 0 };
 app.use((err, _req, res, _next) => {
   console.error(err);
-  if (cfg.adminEmail && !/validation|bad request/i.test(err.message)) sendMail({ to: cfg.adminEmail, subject: "Soggiorno error: " + err.message.slice(0, 80), text: err.stack || String(err) }).catch(() => {});
+  if (res.headersSent) return;
+  const serverError = !(err.status >= 400 && err.status < 500);
+  if (Date.now() > adminMails.until) Object.assign(adminMails, { n: 0, until: Date.now() + 3600e3 });
+  if (cfg.adminEmail && serverError && !/validation|bad request/i.test(err.message) && adminMails.n++ < 10) sendMail({ to: cfg.adminEmail, subject: "Soggiorno error: " + String(err.message).slice(0, 80), text: err.stack || String(err) }).catch(() => {});
   res.status(err.status || 500).json({ error: err.message });
 });
 

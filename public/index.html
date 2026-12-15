@@ -82,36 +82,36 @@
   <div class="form">
     <a class="brand" href="/"><svg width="22" height="22"><use href="#i-logo"></use></svg>Soggiorno</a>
     <div>
-      <h1 style="font-size:24px;letter-spacing:-.02em">Sign in</h1>
-      <p class="muted" style="margin-top:6px">Check-ins, tourist tax and rent for Italian rentals.</p>
+      <h1 style="font-size:24px;letter-spacing:-.02em" data-i18n="Sign in">Sign in</h1>
+      <p class="muted" style="margin-top:6px" data-i18n="Login tagline">Check-ins, tourist tax and rent for Italian rentals.</p>
     </div>
     <form id="loginForm" onsubmit="doLogin(event)">
-      <label>E-mail<input id="lEmail" type="email" required autocomplete="username" value="demo@soggiorno.test"></label>
-      <label>Password<input id="lPass" type="password" required autocomplete="current-password" value="demo1234"></label>
-      <button class="btn lg" style="margin-top:4px">Sign in</button>
+      <label><span data-i18n="E-mail">E-mail</span><input id="lEmail" type="email" required autocomplete="username" value="demo@soggiorno.test"></label>
+      <label><span data-i18n="Password">Password</span><input id="lPass" type="password" required autocomplete="current-password" value="demo1234"></label>
+      <button class="btn lg" style="margin-top:4px" data-i18n="Sign in">Sign in</button>
       <p class="err" id="lErr"></p>
     </form>
-    <div class="links"><button class="back" onclick="showRegister()">Create a host account</button><button class="back" onclick="showForgot()">Forgot password?</button></div>
-    <p class="muted" style="font-size:12.5px">Tenants: <a href="/tenant-login">tenant login</a>. Guests use the link in their check-in e-mail.</p>
-    <div class="foot"><a href="/legal/privacy-guest.html">Privacy</a><span>Soggiorno 0.4.2</span></div>
+    <div class="links"><button class="back" onclick="showRegister()" data-i18n="Create a host account">Create a host account</button><button class="back" onclick="showForgot()" data-i18n="Forgot password?">Forgot password?</button></div>
+    <p class="muted" style="font-size:12.5px"><span data-i18n="Tenants:">Tenants:</span> <a href="/tenant-login" data-i18n="tenant login">tenant login</a>. <span data-i18n="Guests use the link in their check-in e-mail.">Guests use the link in their check-in e-mail.</span></p>
+    <div class="foot"><a href="/" data-i18n="Levanto page">Levanto page</a><a href="/legal/privacy-guest.html" data-i18n="Privacy">Privacy</a><span>Soggiorno 0.4.4</span><nav class="seg langs" aria-label="Language" style="margin-left:auto"></nav></div>
   </div>
   <div class="photo" aria-hidden="true">
     <img src="/img/portal.jpg" alt="">
-    <div class="cap"><b>Every guest, reported on time.</b>Police within 24 h, tourist tax, ISTAT — automated, you approve.</div>
+    <div class="cap"><b data-i18n="Login caption title">Every guest, reported on time.</b><span data-i18n="Login caption">Police within 24 h, tourist tax, ISTAT — automated, you approve.</span></div>
   </div>
 </section>
 
 <!-- App -->
 <div class="shell" id="app" hidden>
   <nav class="side" aria-label="Main">
-    <a class="brand" href="/"><svg width="22" height="22"><use href="#i-logo"></use></svg>Soggiorno</a>
+    <div class="brand-box"><a class="brand" href="/host"><svg width="22" height="22"><use href="#i-logo"></use></svg>Soggiorno</a><nav class="seg langs" aria-label="Language"></nav></div>
     <div class="nav">
-      <a data-tab="today" onclick="setTab('today')"><svg class="ic"><use href="#i-today"></use></svg><span>Today</span><em class="count" id="todayCount" hidden></em></a>
-      <a data-tab="stats" onclick="setTab('stats')"><svg class="ic"><use href="#i-stats"></use></svg><span>Stats</span></a>
-      <a data-tab="st" onclick="setTab('st')"><svg class="ic"><use href="#i-st"></use></svg><span>Short-term</span></a>
-      <a data-tab="lt" onclick="setTab('lt')"><svg class="ic"><use href="#i-lt"></use></svg><span>Long-term</span></a>
-      <a data-tab="portals" onclick="setTab('portals')"><svg class="ic"><use href="#i-portals"></use></svg><span>Portals</span></a>
-      <a data-tab="account" onclick="setTab('account')"><svg class="ic"><use href="#i-account"></use></svg><span>Account</span></a>
+      <a data-tab="today" onclick="setTab('today')"><svg class="ic"><use href="#i-today"></use></svg><span data-i18n="Today">Today</span><em class="count" id="todayCount" hidden></em></a>
+      <a data-tab="stats" onclick="setTab('stats')"><svg class="ic"><use href="#i-stats"></use></svg><span data-i18n="Stats">Stats</span></a>
+      <a data-tab="st" onclick="setTab('st')"><svg class="ic"><use href="#i-st"></use></svg><span data-i18n="Short-term">Short-term</span></a>
+      <a data-tab="lt" onclick="setTab('lt')"><svg class="ic"><use href="#i-lt"></use></svg><span data-i18n="Long-term">Long-term</span></a>
+      <a data-tab="portals" onclick="setTab('portals')"><svg class="ic"><use href="#i-portals"></use></svg><span data-i18n="Portals">Portals</span></a>
+      <a data-tab="account" onclick="setTab('account')"><svg class="ic"><use href="#i-account"></use></svg><span data-i18n="Account">Account</span></a>
     </div>
     <div class="side-foot"><b id="who"></b><span id="planBar"></span><span id="topActions"></span></div>
   </nav>
@@ -123,10 +123,12 @@
     <div class="panel" id="tab-lt" hidden></div>
     <div class="panel" id="tab-portals" hidden></div>
     <div class="panel" id="tab-account" hidden></div>
-    <footer class="foot"><a href="/legal/privacy-guest.html" target="_blank">Privacy</a><a href="/legal/privacy-tenant.html" target="_blank">Tenant notice</a><span>Soggiorno 0.4.2</span></footer>
+    <footer class="foot"><a href="/legal/privacy-guest.html" target="_blank" data-i18n="Privacy">Privacy</a><a href="/legal/privacy-tenant.html" target="_blank" data-i18n="Tenant notice">Tenant notice</a><span>Soggiorno 0.4.4</span></footer>
   </main>
 </div>
 <script src="/shared.js"></script>
+<script src="/i18n.js"></script>
+<script src="/owner-i18n.js"></script>
 <script src="/owner.js"></script>
 </body>
 </html>

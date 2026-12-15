@@ -1,6 +1,6 @@
 {
-  "note": "Known Italian portals, as researched in October 2026. URLs and rules change: verify on the comune's own page (source) before relying on an entry. login: credentials = account issued by the portal after registration; spid = SPID/CIE login (an automated browser cannot pass SPID on its own); unknown = check with the comune.",
-  "updated": "2026-10-20",
+  "note": "Known Italian portals, as researched in October 2026 (Levanto and Liguria's Ross1000: December 2026). URLs and rules change: verify on the comune's own page (source) before relying on an entry. login: credentials = account issued by the portal after registration; spid = SPID/CIE login (an automated browser cannot pass SPID on its own); unknown = check with the comune.",
+  "updated": "2026-12-15",
   "portals": [
     {
       "id": "milano-soggiorniamo", "name": "Comune di Milano · SoggiorniAmo", "comuni": ["Milano"], "province": "MI", "region": "Lombardia", "type": "comune",
@@ -77,6 +77,15 @@
       "source": "https://www.cittadellaspezia.com/2024/12/12/cinque-terre-i-comuni-di-riomaggiore-vernazza-e-monterosso-portano-la-tassa-di-soggiorno-a-3-euro-a-notte-576098/"
     },
     {
+      "id": "levanto", "name": "Comune di Levanto · portale imposta di soggiorno", "comuni": ["Levanto"], "province": "SP", "region": "Liguria", "type": "comune",
+      "platform": "imposta-soggiorno.it (Proxima)", "url": "https://levanto.imposta-soggiorno.it/", "login": "credentials",
+      "frequency": "every two months", "deadlines": "declaration and payment within 15 days after each two-month period (January–February by 15 March, and so on), also when there were no guests; annual declaration online by 30 June of the following year",
+      "rates": "Tourist apartments (AAUT), holiday homes, B&B, affittacamere, agriturismi €1.50 per person and night in 2026; hotels €1.50–€2.00 by stars; campsites and hostels €1.00; only the first 3 consecutive nights are taxed; children under 14 exempt",
+      "payment": "to the Comune within the same 15 days; the payment methods are on the portal",
+      "notes": "Checked in December 2026: the 2026 rates are those of Giunta resolution 179 of 13 November 2025; no resolution for 2027 was published by 15 December 2026. Register the apartment on the portal; login with e-mail and password (SPID and CIE are also accepted). The tariff table on the portal's home page is the old one of 2017. The amounts in force are on the Comune page (source), still headed 2024 there; resolution 179/2025, which confirms them for 2026, is on the Finance Ministry's list of municipal tax acts. The regulation still lists the yearly conto di gestione (mod. 21) by 30 January: ask the Ufficio tributi (0187 802260) whether it is still required.",
+      "source": "https://comune.levanto.sp.it/amministrazione/imposta-di-soggiorno/"
+    },
+    {
       "id": "finale-ligure", "name": "Comune di Finale Ligure · sportello telematico", "comuni": ["Finale Ligure"], "province": "SV", "region": "Liguria", "type": "comune",
       "platform": "Sportello telematico (comune)", "url": "https://sportellotelematico.comune.finaleligure.sv.it/action:s_italia:imposta.soggiorno", "login": "unknown",
       "frequency": "check the comune page", "deadlines": "", "rates": "", "payment": "",
@@ -92,10 +101,10 @@
     },
     {
       "id": "liguria-ross1000", "name": "Regione Liguria · Ross1000 (ISTAT flows)", "comuni": ["all of Liguria"], "province": "", "region": "Liguria", "type": "istat",
-      "platform": "Ross1000", "url": "", "login": "unknown",
-      "frequency": "monthly (obligation extended to tourist rentals from 1 April 2025)", "deadlines": "early in the following month (regional rules)", "rates": "", "payment": "",
-      "notes": "Register the structure with the Region to obtain the CIR and credentials; the exact portal address is on regione.liguria.it (statistica / turismo). Short-term → apartment → ISTAT CSV gives the monthly figures.",
-      "source": "https://vertoai.it/blog/portali-regionali-turismo"
+      "platform": "Ross1000", "url": "https://ross1000.regione.liguria.it/", "login": "spid",
+      "frequency": "every arrival and departure, day by day (compulsory for tourist apartments in all of Liguria since 1 April 2025)", "deadlines": "each month complete by the 4th of the following month (regional resolution 444/2024)", "rates": "", "payment": "",
+      "notes": "Checked in December 2026. Login with SPID, CIE or CNS: the set-up assistant cannot log in by itself. A new apartment is notified in the Webform section of Ross1000; the Region then issues the regional code (CITRA), and the CIN is requested afterwards at bdsr.ministeroturismo.gov.it. Ross1000 takes each arrival and departure: typed in, uploaded as a file, or sent by compatible software. Short-term → apartment → ISTAT CSV gives monthly totals to check your entries against.",
+      "source": "https://www.regione.liguria.it/homepage-turismo/cosa-cerchi/ross-1000.html"
     }
   ]
 }

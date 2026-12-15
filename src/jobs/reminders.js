@@ -44,14 +44,14 @@ export async function runReminders({ ownerId = null, dryRun = false } = {}) {
       if (daysLate < s.days || done.includes(i + 1)) continue;
       if (s.channel === "manual") { // prepare only
         db.prepare("INSERT INTO reminders (invoice_id, step, channel) VALUES (?,?,?)").run(r.id, i + 1, "prepared:" + s.label);
-        if (!dryRun) await sendMail({ to: r.owner_email, subject: `Formal notice ready: ${r.tenant}, ${r.apt}`, text: `Rent for ${r.period} (${eur(r.amount)}) is ${daysLate} days overdue. The formal notice template is ready in your dashboard; send it by PEC.` });
+        if (!dryRun) await sendMail({ ownerId: r.owner_id, to: r.owner_email, subject: `Formal notice ready: ${r.tenant}, ${r.apt}`, text: `Rent for ${r.period} (${eur(r.amount)}) is ${daysLate} days overdue. The formal notice template is ready in your dashboard; send it by PEC.` });
         sent.push({ invoice: r.id, step: i + 1, prepared: true }); break;
       }
       const text = reminderText(r, s, daysLate);
       if (!dryRun) {
-        if (r.email) await sendMail({ to: r.email, subject: `Rent reminder – ${r.apt}, ${r.period}`, text });
-        if (s.channel.includes("sms") && r.phone) await sendSms({ to: r.phone, text: `Rent for ${r.apt} (${eur(r.amount)}) is overdue. Pay: ${cfg.baseUrl}/t/${r.token}` });
-        await sendMail({ to: r.owner_email, subject: `Copy: reminder ${i + 1} sent to ${r.tenant}`, text });
+        if (r.email) await sendMail({ ownerId: r.owner_id, to: r.email, subject: `Rent reminder – ${r.apt}, ${r.period}`, text });
+        if (s.channel.includes("sms") && r.phone) await sendSms({ ownerId: r.owner_id, to: r.phone, text: `Rent for ${r.apt} (${eur(r.amount)}) is overdue. Pay: ${cfg.baseUrl}/t/${r.token}` });
+        await sendMail({ ownerId: r.owner_id, to: r.owner_email, subject: `Copy: reminder ${i + 1} sent to ${r.tenant}`, text });
       }
       db.prepare("INSERT INTO reminders (invoice_id, step, channel) VALUES (?,?,?)").run(r.id, i + 1, s.channel);
       sent.push({ invoice: r.id, step: i + 1 });

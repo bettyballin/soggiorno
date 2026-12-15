@@ -4,7 +4,8 @@ Rental compliance and payments for Italy in one small Node app (Node 22.13+ / 24
 
 - **Short-term**: per-booking guest check-in link in IT/EN/DE, ID photo reading (free in-browser OCR, or AI), live-video identity check (free Jitsi room), tourist-tax rules per comune, Stripe tax collection, police filing through the Alloggiati Web service with official code tables, comune and ISTAT declarations through recorded or AI-drafted browser recipes that stop for your review.
 - **Long-term**: tenants with their own portal, monthly invoices, Stripe payments and autopay (card or SEPA), automatic overdue reminders with a prepared formal notice, receipts, deposit ledger, document collection with accept/reject.
-- **Automation**: Airbnb/Booking calendar import, guest nudges, 24-hour deadline alerts, automatic police filing when everything is ready, autopay charges, monthly declaration drafts, daily backups.
+- **Automation**: Airbnb/Booking calendar import, guest nudges, deadline alerts for the police report (24 hours after arrival, six for stays of up to 24 hours), automatic police filing when everything is ready, autopay charges, monthly declaration drafts, daily backups.
+- **Town start page (Levanto)**: a public page at `/` in IT/EN/DE/FR that explains why to choose Levanto, shows a handful of apartments that hosts switch on, and has a section for guests and one for hosts. Guests send booking requests; hosts answer them from the Today view.
 - **Owner dashboard** with a Today view of everything that needs a decision, stats, filing log, outbox, exports, host subscriptions (Stripe Billing) and password reset.
 
 ## Run it
@@ -12,7 +13,7 @@ Rental compliance and payments for Italy in one small Node app (Node 22.13+ / 24
 ```bash
 cp .env.example .env            # set APP_SECRET; everything else is optional
 npm install
-npm start                       # http://localhost:3000 — login demo@soggiorno.test / demo1234
+npm start                       # http://localhost:3000 is the Levanto start page; host app at /host — login demo@soggiorno.test / demo1234
 npm test                        # unit tests
 ```
 
@@ -29,16 +30,29 @@ Without API keys every integration runs as a **mock that logs instead of sending
 
 | Role | How they get in |
 | --- | --- |
-| Owner / host | `/` with e-mail + password; registration gives a `TRIAL_DAYS` trial when Stripe Billing is configured; "Forgot password" works by e-mail |
+| Visitor | `/`, the Levanto start page. No account: choose an apartment and send a booking request |
+| Owner / host | `/host` with e-mail + password; registration gives a `TRIAL_DAYS` trial when Stripe Billing is configured; "Forgot password" works by e-mail |
 | Short-term guest | No account. Each booking has a private link `/g/<token>`, e-mailed on creation and re-sent automatically 3 days and 1 day before arrival and on arrival day while IDs are missing. Imported bookings have no e-mail: send the link through the platform chat (Open booking → Send link…) |
 | Tenant | Private link `/t/<token>`; can set a password there and then also sign in at `/tenant-login` |
+
+## The Levanto start page
+
+`/` is a public page about one town: why Levanto, the apartments, how it works for guests, what the app does for hosts. `?lang=it|en|de|fr` picks the language, `/#apt-<id>` opens one apartment. The choice is remembered in the browser (local storage, shared with the other pages, and a cookie `sg_lang` for one year so that the server can send the right language at once; the guest privacy notice says so). The server sends the page already in the visitor's language (`?lang=`, else the remembered choice, else the browser's language, else English), works without scripts for everything except the apartment list, and sends a strict content-security policy for this page (no inline scripts or styles) and adds the canonical address, the `hreflang` links and the link-preview tags from `BASE_URL` (`src/startPage.js`), so set `BASE_URL` to the public address.
+
+- **Which apartments appear.** A short-term apartment whose city is Levanto and which has a CIN appears when its host ticks *Show this apartment on the public Levanto page* (Edit apartment). Without a CIN the form refuses the tick: every advert has to state the code. Registration is open, so on a public installation name the host accounts that may appear: `LISTING_HOSTS=anna@example.org,marco@example.org` (empty = every host; the demo account and its samples are then left out unless you name it). An account counts in the spelling registration stores (no blanks, lower case); an account that an older version stored with another spelling ("Anna@…") does not count as the named host. Ticking the box for an apartment that still has the app's general tourist-tax rule fills in Levanto's rule (`TOWN_TAX` in `src/listing.js`) for the host to check, because the page shows the rule to visitors. The same form holds the public details: area, beds, rooms, size, walking minutes to the beach and the station, a price "from", features and a description per language. Name, photo, check-in times, CIN/CITRA and the tourist-tax rule come from the apartment itself. The street address, access notes and calendar links are never sent to the page (`publicApartment()` in `src/listing.js` is the only thing that leaves the server).
+- **Booking requests.** The form on the page stores a request and e-mails it to the host, with the guest as reply-to. It shows under Today → Booking requests: *Accept* opens the booking form filled in with the guest's data, and saving it creates the booking and closes the request; *Decline* removes it from the list. A request can be accepted once; a second attempt (another tab, a double click) gets "already answered". Nothing is booked or paid on the page. Limits against floods: 8 tries per visitor in 10 minutes, 12 stored requests per visitor and day, 40 open requests per apartment and day, a hidden field for bots; the page tells the visitor which limit was hit. The limits count per visitor address, and the app trusts exactly one proxy in front of it (`trust proxy` is 1 in `src/server.js`, which fits the Docker set-up with Caddy, or a tunnel): do not expose the Node port directly, because without a proxy a visitor can fake the address in a header and slip past the per-visitor limits. A stored request is deleted 90 days after the requested stay, or 90 days after the host declined it if that is earlier. The e-mail to the host carries the visitor's details; the copy in Account → Outbox does not, each host sees only their own outbox, and outbox rows are deleted after 12 months.
+- **Sample apartments.** The demo account comes with five invented Levanto apartments (`src/levantoDemo.js`), marked "Example" on the page. A database that already has the demo account receives them once at the next start; delete them under Short-term and they stay deleted. Requests to the sample apartments are passed on only where that makes sense: by default when `BASE_URL` is a local address, otherwise never, because they would land in the demo account whose password is public (`DEMO_REQUESTS=true|false` overrides the default). Where they are off, the page shows the samples with a note instead of the request form. **Before the page goes public:** delete the demo account or change its password, and remove the pre-filled login from `public/index.html`.
+- **Texts and facts.** All texts are in `public/levanto-i18n.js`; the English ones are also written into `public/levanto.html` as fallback, and `npm test` checks that the two agree, that every language has every text and that figures match. Travel times, seasons and rules were checked in December 2026 (train times against the timetable in force since 13 December 2026) and are dated on the page. Check after every timetable change in mid-December and once a year: train times and works on the line; the tourist-tax rate (so far decided by the Giunta in November: €1.50 per person and night confirmed for 2026, three consecutive nights at most, free under 14; nothing was published for 2027 by 15 December 2026); the dates of the Cinque Terre Express (from 20 March in 2027) and of the boats (not published for 2027 yet); the Blue Flag list (May); and the host rules in the *For hosts* section (police report within 24 hours of arrival, six for stays of up to 24 hours; identity check on arrival; Ross1000 by the 4th of the following month; tax declaration every two months).
+- **Pictures.** `public/img/levanto/` holds the illustrations (SVG, drawn for this page) and `share.png`, the hero cropped to 1200×630 for link previews. A host's own photo replaces the picture of their apartment.
+- **Font.** Like the app's other pages, the start page loads the Manrope font from Google Fonts, and its content-security policy (`START_CSP` in `src/server.js`) allows the two Google hosts, so each visitor's browser contacts Google; the privacy notices do not mention it yet. Before the page goes public, serve the font files from `public/` and remove the Google hosts from the pages and the policy (`legal/subprocessors.md` lists Google until then).
+- **Another town.** The town name is `TOWN` in `src/listing.js`; the texts and pictures are the page's own files.
 
 ## What runs automatically
 
 | When | Job |
 | --- | --- |
-| Hourly | Import iCal calendars · nudge guests with missing IDs · alert the host about unfiled arrivals (at arrival and with 6 h left) · file with the police when a booking is complete, verified and code-resolved (switch on the Today tab) · charge autopay tenants 3 days before the due date |
-| Daily (`REMINDER_CRON`) | Create the month's rent invoices · mark overdue · send reminder steps · delete ID scans past `ID_RETENTION_DAYS` · database backup to `BACKUP_DIR` |
+| Hourly | Import iCal calendars · nudge guests with missing IDs · alert the host about unfiled arrivals (on the day of arrival and with 6 h left; the limit is 24 hours after arrival, six for a stay of not more than 24 hours) · file with the police when a booking is complete, verified and code-resolved (switch on the Today tab) · charge autopay tenants 3 days before the due date |
+| Daily (`REMINDER_CRON`) | Create the month's rent invoices · mark overdue · send reminder steps · delete ID scans past `ID_RETENTION_DAYS` · delete booking requests 90 days after the requested stay (or after a decline) · delete outbox rows older than 12 months · database backup to `BACKUP_DIR` |
 | 3rd of the month | Draft comune and ISTAT declarations for the previous month for apartments with "automatic drafts" on; they wait in Today → Approve & submit |
 
 `npm run jobs -- hourly|daily` runs them by hand; "Run hourly jobs now" on the Today tab does the same.
@@ -108,7 +122,7 @@ Per apartment: rate per guest-night, exemption under age, maximum taxed nights, 
 
 ## Data protection
 
-`legal/` holds templates: art. 28 DPA, sub-processor list, records of processing, DPIA outline, retention schedule, host terms. Guest and tenant privacy notices (IT/EN/DE) are served at `/legal/privacy-guest.html` and `/legal/privacy-tenant.html` and linked from their pages. Technical measures: TLS via Caddy, AES-256-GCM for portal credentials, bcrypt passwords, per-link tokens, rate limiting, security headers, daily backups, automatic deletion of ID scans, video calls not recorded, AI used only on the document image and on test data.
+`legal/` holds templates: art. 28 DPA, sub-processor list, records of processing, DPIA outline, retention schedule, host terms. Guest and tenant privacy notices (IT/EN/DE) are served at `/legal/privacy-guest.html` and `/legal/privacy-tenant.html` and linked from their pages. Technical measures: TLS via Caddy, AES-256-GCM for portal credentials, bcrypt passwords, per-link tokens, rate limiting, security headers, daily backups, automatic deletion of ID scans and of old booking requests, video calls not recorded, AI used only on the document image and on test data.
 
 ## Look and feel
 
@@ -120,12 +134,15 @@ One stylesheet (`public/app.css`) in the "quiet SaaS" direction: Manrope, white 
 src/server.js              Express app, cron, security headers
 src/db.js                  schema + versioned migrations, encryption, helpers
 src/tax.js                 tourist-tax rules engine
+src/listing.js             town start page: what is public about an apartment, booking-request checks
+src/startPage.js           the start page as sent: texts of the visitor's language written in, head tags
+src/levantoDemo.js         the five sample apartments in Levanto
 src/istat.js               ISTAT monthly summary + CSV
 src/filing.js              police filing (readiness, schedine, Test/Send) and recipe filings
 src/documents.js           receipt and formal-notice HTML
-src/routes/                auth, owner, guest, tenant, pay, demoPortal
+src/routes/                auth, owner, guest, tenant, pay, demoPortal, public (start page: apartments, booking requests)
 src/integrations/          stripe, email, alloggiati, allogCodes, ocr (MRZ), ai, recipes, builder (visual set-up), recordConvert, ical
 src/jobs/                  scheduler (hourly/daily/monthly, backups), reminders
-public/                    owner app, guest/tenant pages (i18n.js), legal notices, img/ (example photos)
+public/                    start page (levanto.html/.css/.js, levanto-i18n.js), owner app (index.html, at /host), guest/tenant pages (i18n.js), legal notices, img/
 recipes/ bin/ legal/ test/
 ```

@@ -20,6 +20,7 @@ import { fileAlloggiati, alloggiatiReadiness, runPortalFiling, portalData, fileR
 import { taxBreakdown, rulesOf } from "../tax.js";
 import { istatSummary, istatCsv } from "../istat.js";
 import { receiptHtml, noticeLetterHtml } from "../documents.js";
+import { cleanListing, notShownBecause, NOT_SHOWN_TEXT, TOWN, TOWN_TAX } from "../listing.js";
 
 const r = Router();
 r.use(requireOwner);
@@ -27,7 +28,7 @@ r.use(requireOwner);
 const apt = (req, id) => db.prepare("SELECT * FROM apartments WHERE id=? AND owner_id=?").get(id, req.ownerId);
 const notFound = res => res.status(404).json({ error: "not found" });
 const owner = req => db.prepare("SELECT * FROM owners WHERE id=?").get(req.ownerId);
-const csvOut = (res, name, rows) => { res.setHeader("Content-Type", "text/csv; charset=utf-8"); res.setHeader("Content-Disposition", `attachment; filename="${name}"`); res.send("﻿" + rows.map(r => r.map(x => `"${String(x ?? "").replace(/"/g, '""')}"`).join(";")).join("\n")); };
+const csvOut = (res, name, rows) => { res.setHeader("Content-Type", "text/csv; charset=utf-8"); res.setHeader("Content-Disposition", `attachment; filename="${name}"`); res.send("﻿" + rows.map(r => r.map(x => `"${String(x ?? "").replace(/^([=+\-@\t\r])/, "'$1").replace(/"/g, '""')}"`).join(";")).join("\n")); };
 
 /** Plan gate: with Stripe Billing configured, lapsed accounts can read but not add. */
 export function planInfo(o) {
@@ -52,7 +53,7 @@ r.get("/dashboard", async (req, res) => {
         const bd = taxBreakdown(b, a, guests);
         return { ...b, nights: bd.nights, tax: bd.total, guests: guests.length, filings: db.prepare("SELECT kind,status,sent_at,receipt,error FROM filings WHERE booking_id=? ORDER BY id DESC").all(b.id), readiness: b.status === "filed" ? [] : alloggiatiReadiness(b).problems };
       });
-      return { ...a, rules: rulesOf(a), bookings, taxPaid: db.prepare("SELECT id, period, amount, paid_at, reference, receipt_file IS NOT NULL AS has_receipt FROM tax_payments WHERE apartment_id=? ORDER BY period").all(a.id) };
+      return { ...a, rules: rulesOf(a), not_shown: a.listed ? notShownBecause(a, o.email) : null, bookings, taxPaid: db.prepare("SELECT id, period, amount, paid_at, reference, receipt_file IS NOT NULL AS has_receipt FROM tax_payments WHERE apartment_id=? ORDER BY period").all(a.id) };
     }
     const tenant = db.prepare("SELECT * FROM tenants WHERE apartment_id=? AND active=1").get(a.id);
     const invoices = tenant ? db.prepare("SELECT * FROM invoices WHERE tenant_id=? ORDER BY period DESC").all(tenant.id) : [];
@@ -65,9 +66,10 @@ r.get("/dashboard", async (req, res) => {
   const settings = db.prepare("SELECT * FROM reminder_settings WHERE owner_id=?").get(req.ownerId);
   const portals = db.prepare("SELECT id,type,name,url,mode,recipe,created_at, credentials_enc IS NOT NULL AS has_creds FROM portals WHERE owner_id=?").all(req.ownerId);
   const taxHistory = db.prepare(`SELECT tp.period, SUM(tp.amount) paid FROM tax_payments tp JOIN apartments a ON a.id=tp.apartment_id WHERE a.owner_id=? GROUP BY tp.period ORDER BY tp.period`).all(req.ownerId);
+  const enquiries = db.prepare(`SELECT e.*, a.name apt_name FROM enquiries e JOIN apartments a ON a.id=e.apartment_id WHERE a.owner_id=? AND e.status='new' ORDER BY e.created_at DESC LIMIT 100`).all(req.ownerId);
   res.json({
-    apartments: out, settings: { enabled: settings?.enabled ?? 1, steps: settings ? JSON.parse(settings.steps_json) : DEFAULT_STEPS, auto_file: o.auto_file, lang: o.lang },
-    portals, taxHistory, baseUrl: cfg.baseUrl, deadlines: openDeadlines(req.ownerId), plan: planInfo(o), owner: { id: o.id, name: o.name, email: o.email },
+    apartments: out, enquiries, settings: { enabled: settings?.enabled ?? 1, steps: settings ? JSON.parse(settings.steps_json) : DEFAULT_STEPS, auto_file: o.auto_file, lang: o.lang },
+    portals, taxHistory, baseUrl: cfg.baseUrl, town: { name: TOWN, tax: TOWN_TAX }, deadlines: openDeadlines(req.ownerId), plan: planInfo(o), owner: { id: o.id, name: o.name, email: o.email },
     features: { ai: ai.enabled && ai.ok, aiStatus: ai, codeTables: tablesLoaded(), stripe: !mocks.stripe, email: !mocks.email, placeholders: PLACEHOLDERS, placeholderLabels: PLACEHOLDER_LABELS, filePlaceholders: FILE_PLACEHOLDERS },
   });
 });
@@ -80,19 +82,53 @@ r.put("/settings", (req, res) => {
 r.post("/jobs/run", async (_req, res) => res.json(await hourly()));
 
 /* ---------- apartments ---------- */
-const APT_COLS = ["name", "city", "address", "comune_code", "comune_name", "checkin", "checkout", "access_notes", "rent", "utilities", "deposit", "due_day", "tax_per_night", "tax_min_age", "ical_urls", "tax_rules", "comune_portal_id", "istat_portal_id", "auto_portal_filing", "cin", "cir"];
+const APT_COLS = ["name", "city", "address", "comune_code", "comune_name", "checkin", "checkout", "access_notes", "rent", "utilities", "deposit", "due_day", "tax_per_night", "tax_min_age", "ical_urls", "tax_rules", "comune_portal_id", "istat_portal_id", "auto_portal_filing", "cin", "cir", "listed", "listing"];
+/** Town-page fields: `listed` becomes 0/1, `listing` is cleaned and stored as JSON. Returns an error text or null. */
+const listingFields = b => {
+  if ("listed" in b) b.listed = b.listed === true || +b.listed === 1 ? 1 : 0;
+  if (!("listing" in b)) return null;
+  if (b.listing == null || b.listing === "") { b.listing = null; return null; }
+  const l = cleanListing(b.listing); if (!l) return "listing must be valid JSON";
+  b.listing = JSON.stringify(l); return null;
+};
+/** `tax_rules` has to be a JSON object: "null" or a list would parse and then break every reader. Returns an error text or null. */
+const taxRulesError = b => {
+  if (!b.tax_rules) return null;
+  // a real rule is a few hundred characters; the page sends it to every visitor
+  if (String(b.tax_rules).length > 4000) return "tax_rules is too long";
+  let t; try { t = JSON.parse(b.tax_rules); } catch { return "tax_rules must be valid JSON"; }
+  return !t || typeof t !== "object" || Array.isArray(t) ? "tax_rules must be a JSON object" : null;
+};
+/**
+ * `next` is the apartment as it will be stored. With the box ticked it must be showable (short-term, in the town, with
+ * a CIN, of a host account that may list), and if it has no tax rule yet it starts with the town's, so that the page
+ * never shows the app's generic default.
+ */
+const listedError = (b, next, ownerEmail) => {
+  if (+next.listed !== 1) return null;
+  const why = notShownBecause(next, ownerEmail); if (why) return NOT_SHOWN_TEXT[why];
+  if (!next.tax_rules) Object.assign(b, { tax_rules: JSON.stringify(TOWN_TAX), tax_per_night: TOWN_TAX.rate, tax_min_age: TOWN_TAX.exempt_under_age - 1 });
+  return null;
+};
 r.post("/apartments", requirePlan, (req, res) => {
   const b = req.body;
   if (!b.name || !["ST", "LT"].includes(b.type)) return res.status(400).json({ error: "name and type (ST/LT) required" });
-  if (b.tax_rules) { try { JSON.parse(b.tax_rules); } catch { return res.status(400).json({ error: "tax_rules must be valid JSON" }); } }
+  const bad = taxRulesError(b) || listingFields(b) || listedError(b, b, owner(req).email); if (bad) return res.status(400).json({ error: bad });
   const cols = APT_COLS.filter(c => c in b);
   const info = db.prepare(`INSERT INTO apartments (owner_id, type, ${cols.join(",")}) VALUES (?,?,${cols.map(() => "?").join(",")})`).run(req.ownerId, b.type, ...cols.map(c => b[c] ?? null));
   res.json({ id: info.lastInsertRowid });
 });
 r.put("/apartments/:id", (req, res) => {
-  if (!apt(req, req.params.id)) return notFound(res);
-  const b = req.body, set = APT_COLS.filter(c => c in b);
-  if (b.tax_rules) { try { JSON.parse(b.tax_rules); } catch { return res.status(400).json({ error: "tax_rules must be valid JSON" }); } }
+  const cur = apt(req, req.params.id); if (!cur) return notFound(res);
+  const b = req.body;
+  let bad = taxRulesError(b) || listingFields(b);
+  // The listing is checked when this save changes what decides it (the box, the town, the CIN). The dashboard form
+  // sends all three every time, and an apartment that is ticked but not shown (say, its account is not enabled) must
+  // still take an unrelated edit: it stays off the page, and the dashboard says why.
+  const changes = ["listed", "city", "cin"].some(c => c in b && String(b[c] ?? "") !== String(cur[c] ?? ""));
+  if (!bad && changes) bad = listedError(b, { ...cur, ...Object.fromEntries(APT_COLS.filter(c => c in b).map(c => [c, b[c]])) }, owner(req).email);
+  if (bad) return res.status(400).json({ error: bad });
+  const set = APT_COLS.filter(c => c in b);
   if (set.length) db.prepare(`UPDATE apartments SET ${set.map(c => c + "=?").join(",")} WHERE id=?`).run(...set.map(c => b[c] ?? null), req.params.id);
   res.json({ ok: true });
 });
@@ -118,11 +154,30 @@ r.post("/apartments/:id/bookings", requirePlan, async (req, res) => {
   const a = apt(req, req.params.id); if (!a || a.type !== "ST") return notFound(res);
   const b = req.body;
   if (!b.guest_name || !b.from_date || !b.to_date) return res.status(400).json({ error: "guest_name, from_date, to_date required" });
+  // created from a booking request of the town page: only an open request of this apartment can be accepted, and only once
+  let enquiry = null;
+  if (b.enquiry_id != null && b.enquiry_id !== "") {
+    const eid = Number(b.enquiry_id);
+    enquiry = Number.isInteger(eid) ? db.prepare("SELECT id FROM enquiries WHERE id=? AND apartment_id=? AND status='new'").get(eid, a.id) : null;
+    if (!enquiry) return res.status(409).json({ error: "This booking request has already been answered" });
+  }
   const t = token();
-  const info = db.prepare("INSERT INTO bookings (apartment_id,guest_name,email,from_date,to_date,pax,token,lang) VALUES (?,?,?,?,?,?,?,?)").run(a.id, b.guest_name, b.email || "", b.from_date, b.to_date, +b.pax || 1, t, b.lang || null);
+  let info;
+  db.exec("BEGIN");
+  try {
+    info = db.prepare("INSERT INTO bookings (apartment_id,guest_name,email,from_date,to_date,pax,token,lang) VALUES (?,?,?,?,?,?,?,?)").run(a.id, b.guest_name, b.email || "", b.from_date, b.to_date, +b.pax || 1, t, b.lang || null);
+    if (enquiry) db.prepare("UPDATE enquiries SET status='accepted', booking_id=?, answered_at=datetime('now') WHERE id=?").run(info.lastInsertRowid, enquiry.id);
+    db.exec("COMMIT");
+  } catch (e) { db.exec("ROLLBACK"); throw e; }
   const link = `${cfg.baseUrl}/g/${t}`;
-  if (b.email && b.send_link) await sendMail({ to: b.email, subject: `Check-in for ${a.name}: your documents`, text: `Hello ${b.guest_name},\n\nplease complete your check-in before arrival: ${link}\n\nYou will upload an ID and confirm your arrival time. Italian law requires guest registration with the police within 24 hours of arrival.` });
-  res.json({ id: info.lastInsertRowid, link });
+  // The booking is saved at this point. A mail server that refuses the mail must not make it look as if nothing was
+  // saved (a second click would then meet "already answered"): the answer carries the link and says the mail failed.
+  let mailFailed = false;
+  if (b.email && b.send_link) {
+    try { await sendMail({ ownerId: req.ownerId, to: b.email, subject: `Check-in for ${a.name}: your documents`, text: `Hello ${b.guest_name},\n\nplease complete your check-in before arrival: ${link}\n\nYou will upload an ID and confirm your arrival time. Italian law requires guest registration with the police within 24 hours of arrival.` }); }
+    catch (e) { mailFailed = true; console.error("check-in link mail:", e.message); }
+  }
+  res.json({ id: info.lastInsertRowid, link, ...(mailFailed ? { mail_failed: true } : {}) });
 });
 r.put("/bookings/:id", (req, res) => {
   const bk = db.prepare("SELECT b.* FROM bookings b JOIN apartments a ON a.id=b.apartment_id WHERE b.id=? AND a.owner_id=?").get(req.params.id, req.ownerId);
@@ -143,7 +198,7 @@ r.post("/bookings/:id/send-link", async (req, res) => {
   if (!bk) return notFound(res);
   const email = req.body.email || bk.email; if (!email) return res.status(400).json({ error: "no e-mail" });
   if (req.body.email) db.prepare("UPDATE bookings SET email=? WHERE id=?").run(email, bk.id);
-  await sendMail({ to: email, subject: `Check-in for ${bk.apt}: your documents`, text: `Hello ${bk.guest_name},\n\nplease complete your check-in before arrival: ${cfg.baseUrl}/g/${bk.token}` });
+  await sendMail({ ownerId: req.ownerId, to: email, subject: `Check-in for ${bk.apt}: your documents`, text: `Hello ${bk.guest_name},\n\nplease complete your check-in before arrival: ${cfg.baseUrl}/g/${bk.token}` });
   res.json({ ok: true });
 });
 r.delete("/bookings/:id", (req, res) => {
@@ -176,6 +231,18 @@ r.post("/bookings/:id/file/alloggiati", async (req, res) => {
   const bk = db.prepare("SELECT b.id FROM bookings b JOIN apartments a ON a.id=b.apartment_id WHERE b.id=? AND a.owner_id=?").get(req.params.id, req.ownerId);
   if (!bk) return notFound(res);
   res.json(await fileAlloggiati(bk.id));
+});
+
+/* ---------- booking requests from the town page ---------- */
+r.put("/enquiries/:id", (req, res) => {
+  const e = db.prepare("SELECT e.id, e.status FROM enquiries e JOIN apartments a ON a.id=e.apartment_id WHERE e.id=? AND a.owner_id=?").get(req.params.id, req.ownerId);
+  if (!e) return notFound(res);
+  const status = req.body?.status;
+  if (!["new", "declined"].includes(status)) return res.status(400).json({ error: "status must be new or declined" });
+  // an accepted request has its booking; it is not reopened or declined afterwards (cancel the booking instead)
+  if (e.status === "accepted") return res.status(409).json({ error: "This booking request has already been answered" });
+  db.prepare("UPDATE enquiries SET status=?, answered_at=CASE WHEN ?='declined' THEN datetime('now') ELSE NULL END WHERE id=?").run(status, status, e.id);
+  res.json({ ok: true });
 });
 
 /* ---------- Alloggiati code tables ---------- */
@@ -215,7 +282,7 @@ r.post("/apartments/:id/tenant", requirePlan, async (req, res) => {
   const info = db.prepare("INSERT INTO tenants (apartment_id,name,email,phone,since,token,deposit_received_at,lang) VALUES (?,?,?,?,?,?,?,?)").run(a.id, b.name, b.email || "", b.phone || "", b.since || new Date().toISOString().slice(0, 10), t, b.deposit_received_at || null, b.lang || null);
   ensureInvoices();
   const link = `${cfg.baseUrl}/t/${t}`;
-  if (b.email && b.send_link) await sendMail({ to: b.email, subject: `Your tenant portal for ${a.name}`, text: `Hello ${b.name},\n\nhere is your portal to pay rent and upload the documents for the lease: ${link}` });
+  if (b.email && b.send_link) await sendMail({ ownerId: req.ownerId, to: b.email, subject: `Your tenant portal for ${a.name}`, text: `Hello ${b.name},\n\nhere is your portal to pay rent and upload the documents for the lease: ${link}` });
   res.json({ id: info.lastInsertRowid, link });
 });
 r.put("/tenants/:id", (req, res) => {
@@ -235,7 +302,7 @@ const invoiceFull = (req, id) => db.prepare(`SELECT i.*, t.name tenant, t.email,
 r.post("/invoices/:id/remind", async (req, res) => {
   const row = invoiceFull(req, req.params.id); if (!row) return notFound(res);
   const daysLate = Math.max(0, Math.floor((Date.now() - Date.parse(row.due_date)) / 864e5));
-  if (row.email) await sendMail({ to: row.email, subject: `Rent reminder – ${row.apt}, ${row.period}`, text: reminderText(row, { label: "Reminder from your landlord" }, daysLate) });
+  if (row.email) await sendMail({ ownerId: req.ownerId, to: row.email, subject: `Rent reminder – ${row.apt}, ${row.period}`, text: reminderText(row, { label: "Reminder from your landlord" }, daysLate) });
   db.prepare("INSERT INTO reminders (invoice_id, step, channel, manual) VALUES (?,?,?,1)").run(row.id, 0, "email");
   res.json({ ok: true, sentTo: row.email });
 });
@@ -255,7 +322,7 @@ r.put("/documents/:id/status", async (req, res) => {
   const d = ownDoc(req, req.params.id); if (!d) return notFound(res);
   const status = ["accepted", "rejected", "pending"].includes(req.body.status) ? req.body.status : "pending";
   db.prepare("UPDATE documents SET status=?, note=? WHERE id=?").run(status, req.body.note || null, d.id);
-  if (status === "rejected" && d.tenant_id) { const t = db.prepare("SELECT * FROM tenants WHERE id=?").get(d.tenant_id); if (t?.email) await sendMail({ to: t.email, subject: "A document needs to be uploaded again", text: `Your landlord could not accept "${d.original_name}" (${d.kind}). ${req.body.note || ""}\nPlease upload it again: ${cfg.baseUrl}/t/${t.token}` }); }
+  if (status === "rejected" && d.tenant_id) { const t = db.prepare("SELECT * FROM tenants WHERE id=?").get(d.tenant_id); if (t?.email) await sendMail({ ownerId: req.ownerId, to: t.email, subject: "A document needs to be uploaded again", text: `Your landlord could not accept "${d.original_name}" (${d.kind}). ${req.body.note || ""}\nPlease upload it again: ${cfg.baseUrl}/t/${t.token}` }); }
   res.json({ ok: true });
 });
 
@@ -334,12 +401,13 @@ r.get("/filings/:id/screenshot", (req, res) => {
   res.sendFile(path.resolve(f.screenshot));
 });
 r.get("/shots/:name", (req, res) => { const p = path.join(cfg.uploadDir, "shots", path.basename(req.params.name)); if (!fs.existsSync(p)) return notFound(res); res.sendFile(path.resolve(p)); });
-r.get("/outbox", (req, res) => res.json(db.prepare("SELECT * FROM outbox ORDER BY id DESC LIMIT 50").all()));
+// only the rows of the logged-in host: their notifications and what their account sent to guests and tenants
+r.get("/outbox", (req, res) => res.json(db.prepare("SELECT id, to_addr, subject, body, channel, status, created_at FROM outbox WHERE owner_id=? ORDER BY id DESC LIMIT 50").all(req.ownerId)));
 
 /* ---------- billing ---------- */
 r.get("/billing", (req, res) => res.json(planInfo(owner(req))));
-r.post("/billing/subscribe", async (req, res) => res.json({ url: await subscribeUrl({ owner: owner(req), returnTo: cfg.baseUrl + "/" }) }));
-r.post("/billing/portal", async (req, res) => res.json({ url: await billingPortalUrl(owner(req), cfg.baseUrl + "/") }));
+r.post("/billing/subscribe", async (req, res) => res.json({ url: await subscribeUrl({ owner: owner(req), returnTo: cfg.baseUrl + "/host" }) }));
+r.post("/billing/portal", async (req, res) => res.json({ url: await billingPortalUrl(owner(req), cfg.baseUrl + "/host") }));
 
 /* ---------- exports ---------- */
 r.get("/export/bookings.csv", (req, res) => {

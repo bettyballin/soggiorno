@@ -1,0 +1,90 @@
+/**
+ * The start page as the server sends it. The texts of the visitor's language are written into the HTML before it
+ * leaves, so the page reads right before any script runs: no flash of English, and search engines and link
+ * previews see each language under its own address (/?lang=it, /?lang=de, ...). public/levanto.js does the same
+ * replacement in the browser when the visitor switches language.
+ */
+import fs from "node:fs";
+import path from "node:path";
+import vm from "node:vm";
+import { fileURLToPath } from "node:url";
+import { LANGS } from "./listing.js";
+
+const pub = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "public");
+const FILES = { html: path.join(pub, "levanto.html"), texts: path.join(pub, "levanto-i18n.js") };
+const LOCALE = { it: "it_IT", en: "en_GB", de: "de_DE", fr: "fr_FR" };
+const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+/** The dictionary, read from the file the browser loads too. */
+export function readTexts(file = FILES.texts) {
+  const box = {};
+  vm.runInNewContext(fs.readFileSync(file, "utf8"), box, { filename: file });
+  return box.LEVANTO_I18N;
+}
+
+/**
+ * The language to send, chosen the way the page's script chooses it: ?lang= when it names one of ours, else the
+ * language the visitor chose here before (`saved`, from the cookie the script sets), else the first of the browser's
+ * languages that we have, else English.
+ */
+export function pageLang(query, acceptLanguage, saved) {
+  // ?lang[toString]=x arrives as an object, and String() of that throws: only a plain string can name a language
+  const q = typeof query === "string" ? query.toLowerCase() : "";
+  if (LANGS.includes(q)) return q;
+  if (LANGS.includes(saved)) return saved;
+  const wanted = String(acceptLanguage ?? "").split(",").map((part, i) => {
+    const [tag, ...params] = part.split(";");
+    const weight = params.map(p => /^\s*q\s*=\s*([\d.]+)\s*$/.exec(p)).find(Boolean);
+    return { code: tag.trim().slice(0, 2).toLowerCase(), q: weight ? Number(weight[1]) : 1, i };
+  }).filter(w => w.q > 0).sort((a, b) => b.q - a.q || a.i - b.i);
+  return wanted.find(w => LANGS.includes(w.code))?.code || "en";
+}
+
+/** levanto.html with the texts of one language written in, and the head completed with what needs the site's address. */
+export function renderStartPage(html, texts, lang, baseUrl) {
+  const t = key => (texts[lang] || {})[key] ?? texts.en[key];
+  const base = String(baseUrl || "").replace(/\/+$/, "");
+  const address = l => `${base}/?lang=${l}`;
+  const setAttr = (tag, attr, value) => tag.replace(new RegExp(`(\\s${attr}=")[^"]*"`), (_, start) => `${start}${esc(value)}"`);
+
+  // elements marked data-i18n hold text only (test/levanto.test.js checks that), so the text ends at the next tag
+  let out = html.replace(/(<[a-z0-9]+\b[^>]*?\sdata-i18n="([^"]+)"[^>]*>)[^<]*/g, (all, open, key) => (t(key) === undefined ? all : open + esc(t(key))));
+  // attributes named in data-i18n-attr="alt:key;aria-label:key"
+  out = out.replace(/<[^>]*\sdata-i18n-attr="([^"]+)"[^>]*>/g, (tag, pairs) => {
+    for (const pair of pairs.split(";")) {
+      const [attr, key] = pair.split(":").map(s => s.trim());
+      if (attr && t(key) !== undefined) tag = setAttr(tag, attr, t(key));
+    }
+    return tag;
+  });
+
+  const head = [
+    `<link rel="canonical" href="${esc(address(lang))}">`,
+    ...LANGS.map(l => `<link rel="alternate" hreflang="${l}" href="${esc(address(l))}">`),
+    `<link rel="alternate" hreflang="x-default" href="${esc(base)}/">`,
+    `<meta property="og:url" content="${esc(address(lang))}">`,
+    `<meta property="og:locale" content="${LOCALE[lang] || LOCALE.en}">`,
+    `<meta property="og:image" content="${esc(base)}/img/levanto/share.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">`,
+    `<meta property="og:image:alt" content="${esc(t("hero_alt"))}">`,
+    `<meta name="twitter:card" content="summary_large_image">`,
+  ].join("\n");
+  // the language switch is a row of links (/?lang=xx), so it also works before or without the script: mark the current one
+  out = out.replace(new RegExp(`(<a\\b[^>]*\\sdata-lang="${lang}"[^>]*)>`), (_, open) => `${open} aria-current="true">`);
+  // the privacy notice opens in the same language
+  out = out.replaceAll('href="/legal/privacy-guest.html"', `href="/legal/privacy-guest.html?lang=${lang}"`);
+  return out
+    .replace(/<html lang="[^"]*"/, `<html lang="${lang}"`)
+    .replace(/<title>[^<]*<\/title>/, () => `<title>${esc(t("title"))}</title>`)
+    .replace(/<meta name="description"[^>]*>/, tag => setAttr(tag, "content", t("meta_desc")))
+    .replace(/<meta property="og:title"[^>]*>/, tag => setAttr(tag, "content", t("title")))
+    .replace(/<meta property="og:description"[^>]*>/, tag => setAttr(tag, "content", t("meta_desc")))
+    .replace("</head>", () => head + "\n</head>");
+}
+
+let cache = { stamp: "" };
+/** The rendered page for one language. Rendered once per language and again when one of the two files changes. */
+export function startPage(lang, baseUrl) {
+  const stamp = [FILES.html, FILES.texts].map(f => fs.statSync(f).mtimeMs).join("|") + "|" + baseUrl;
+  if (cache.stamp !== stamp) cache = { stamp, html: fs.readFileSync(FILES.html, "utf8"), texts: readTexts(), pages: {} };
+  return (cache.pages[lang] ??= renderStartPage(cache.html, cache.texts, lang, baseUrl));
+}

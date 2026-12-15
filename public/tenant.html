@@ -31,7 +31,7 @@ function render() {
   const a = T0.apartment, open = T0.invoices.find(i => i.status !== "paid"), up = T0.documents.filter(d => d.uploaded).length, dep = T0.deposit;
   const net = dep.amount - dep.deductions.reduce((s, d) => s + (+d.amount || 0), 0);
   document.getElementById("sub").textContent = "";
-  document.getElementById("langs").innerHTML = ["it", "en", "de"].map(l => `<button class="${LANG === l ? "on" : ""}" onclick="chooseLang('${l}')">${l.toUpperCase()}</button>`).join("");
+  document.getElementById("langs").innerHTML = ["it", "en", "de", "fr"].map(l => `<button class="${LANG === l ? "on" : ""}" onclick="chooseLang('${l}')">${l.toUpperCase()}</button>`).join("");
   document.getElementById("main").innerHTML = `
    ${a.photo ? `<img class="hero-photo" src="${esc(a.photo)}" alt="">` : ""}
    <div style="display:flex;flex-direction:column;gap:4px"><span class="eyebrow">${t("your_home")}</span><h1 class="title">${esc(a.name)}</h1><span class="muted">${esc(a.address)}, ${esc(a.city)} · ${t("lease_since")} ${T0.tenant.since} · ${esc(T0.tenant.name)}</span></div>
