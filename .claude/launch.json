@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "levanto-dev",
+      "runtimeExecutable": "env",
+      "runtimeArgs": ["PORT=3100", "BASE_URL=http://localhost:3100", "DB_PATH=./data/levanto-dev.db", "UPLOAD_DIR=./data/levanto-dev-uploads", "AI_PROVIDER=", "ADMIN_EMAIL=", "node", "--watch", "src/server.js"],
+      "port": 3100
+    }
+  ]
+}

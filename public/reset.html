@@ -17,7 +17,7 @@
 </div>
 <script src="/shared.js"></script>
 <script>
-async function go(ev) { ev.preventDefault(); try { await api("/auth/reset", { method: "POST", body: { token: location.pathname.split("/").pop(), password: p.value } }); location.href = "/"; } catch (x) { err.textContent = x.message; } }
+async function go(ev) { ev.preventDefault(); try { await api("/auth/reset", { method: "POST", body: { token: location.pathname.split("/").pop(), password: p.value } }); location.href = "/host"; } catch (x) { err.textContent = x.message; } }
 </script>
 </body>
 </html>

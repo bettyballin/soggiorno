@@ -15,9 +15,10 @@ import { db, nights, age } from "./db.js";
 export function rulesOf(apt) {
   let r = {};
   try { r = apt.tax_rules ? JSON.parse(apt.tax_rules) : {}; } catch {}
+  if (!r || typeof r !== "object" || Array.isArray(r)) r = {};
   return {
     rate: r.rate ?? apt.tax_per_night ?? 1.5,
-    seasons: r.seasons || [],
+    seasons: Array.isArray(r.seasons) ? r.seasons.filter(s => s && typeof s === "object") : [],
     exempt_under_age: r.exempt_under_age ?? ((apt.tax_min_age ?? 15) + 1),
     max_nights: r.max_nights ?? 0,
     exemptions: r.exemptions || ["resident", "disabled", "carer", "student", "worker", "patient"],
@@ -27,7 +28,7 @@ const md = d => d.slice(5, 10);
 function rateOn(rules, isoDate) {
   const m = md(isoDate);
   for (const s of rules.seasons) {
-    if (!s.from || !s.to) continue;
+    if (typeof s.from !== "string" || typeof s.to !== "string" || !s.from || !s.to) continue;
     const inSeason = s.from <= s.to ? m >= s.from && m <= s.to : m >= s.from || m <= s.to;
     if (inSeason) return +s.rate;
   }

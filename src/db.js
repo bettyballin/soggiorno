@@ -8,6 +8,8 @@ fs.mkdirSync(path.dirname(cfg.dbPath), { recursive: true });
 export const db = new DatabaseSync(cfg.dbPath);
 db.exec("PRAGMA journal_mode = WAL");
 db.exec("PRAGMA foreign_keys = ON");
+// wait for another process that is writing (jobs, seed, a second instance) instead of failing at once with "database is locked"
+db.exec("PRAGMA busy_timeout = 5000");
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS owners (
@@ -138,6 +140,38 @@ MIGRATIONS.forEach((sql, i) => {
   try { db.exec(sql); } catch (e) { if (!/duplicate column/i.test(e.message)) throw e; }
   db.prepare("INSERT INTO migrations (id) VALUES (?)").run(i + 1);
 });
+
+// Town site (levanto branch): public listing opt-in, booking requests from the start page, one-time markers.
+// Applied by checking what exists instead of through the numbered list above, so that a database file can be
+// used by both lines of development without their migration numbers colliding.
+const hasColumn = (table, col) => db.prepare(`PRAGMA table_info(${table})`).all().some(c => c.name === col);
+if (!hasColumn("apartments", "listed")) db.exec("ALTER TABLE apartments ADD COLUMN listed INTEGER DEFAULT 0");
+if (!hasColumn("apartments", "listing")) db.exec("ALTER TABLE apartments ADD COLUMN listing TEXT");
+db.exec(`
+CREATE TABLE IF NOT EXISTS enquiries (
+  id INTEGER PRIMARY KEY, apartment_id INTEGER NOT NULL REFERENCES apartments(id) ON DELETE CASCADE,
+  name TEXT NOT NULL, email TEXT NOT NULL, phone TEXT, from_date TEXT NOT NULL, to_date TEXT NOT NULL,
+  pax INTEGER DEFAULT 1, message TEXT, lang TEXT,
+  status TEXT DEFAULT 'new' CHECK(status IN ('new','accepted','declined')),
+  booking_id INTEGER REFERENCES bookings(id) ON DELETE SET NULL, created_at TEXT DEFAULT (datetime('now')),
+  answered_at TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_enquiries_apt ON enquiries(apartment_id, status);
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
+`);
+// when the host accepted or declined a request: declined ones are deleted 90 days later (jobs/scheduler.js)
+if (!hasColumn("enquiries", "answered_at")) db.exec("ALTER TABLE enquiries ADD COLUMN answered_at TEXT");
+// Each outbox row belongs to one host, and a host's outbox shows only their own rows (routes/owner.js). Rows written
+// before this column existed are matched once: by the host's own address, then by the address of a guest or tenant
+// that belongs to exactly one host. What cannot be matched is no longer shown to anybody.
+if (!hasColumn("outbox", "owner_id")) {
+  db.exec("ALTER TABLE outbox ADD COLUMN owner_id INTEGER");
+  db.exec(`UPDATE outbox SET owner_id=(SELECT id FROM owners WHERE lower(owners.email)=lower(outbox.to_addr)) WHERE owner_id IS NULL`);
+  db.exec(`UPDATE outbox SET owner_id=(SELECT CASE WHEN COUNT(DISTINCT a.owner_id)=1 THEN MIN(a.owner_id) END FROM bookings b JOIN apartments a ON a.id=b.apartment_id
+    WHERE b.email<>'' AND lower(b.email)=lower(outbox.to_addr)) WHERE owner_id IS NULL`);
+  db.exec(`UPDATE outbox SET owner_id=(SELECT CASE WHEN COUNT(DISTINCT a.owner_id)=1 THEN MIN(a.owner_id) END FROM tenants t JOIN apartments a ON a.id=t.apartment_id
+    WHERE (t.email<>'' AND lower(t.email)=lower(outbox.to_addr)) OR (t.phone<>'' AND t.phone=outbox.to_addr)) WHERE owner_id IS NULL`);
+}
 
 export const token = () => crypto.randomBytes(18).toString("base64url");
 export const nowIso = () => new Date().toISOString();

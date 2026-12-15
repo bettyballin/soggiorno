@@ -1,6 +1,11 @@
 import "dotenv/config";
 
 const env = (k, d) => (process.env[k] && process.env[k].trim()) || d;
+/**
+ * The one spelling of an e-mail address that host accounts are stored with and LISTING_HOSTS is compared in: Unicode
+ * NFKC (look-alike letters such as the Kelvin sign become plain ones), no blanks around it, lower case.
+ */
+export const canonicalEmail = s => String(s ?? "").normalize("NFKC").trim().toLowerCase();
 
 export const cfg = {
   port: +env("PORT", 3000),
@@ -39,7 +44,14 @@ export const cfg = {
   videoBase: env("VIDEO_BASE_URL", "https://meet.jit.si"),
   // Time zone used for deadlines and due dates
   tz: env("TZ", "Europe/Rome"),
+  // Town start page: are booking requests to the sample apartments of the demo account stored? They land in an account
+  // whose password is public, so the default is yes only on a local installation. DEMO_REQUESTS=true|false overrides it.
+  demoRequests: env("DEMO_REQUESTS", ""),
+  // Town start page: which host accounts may show apartments there. Empty = every host (registration is open, so on
+  // a public installation name the accounts): LISTING_HOSTS=anna@example.org,marco@example.org
+  listingHosts: env("LISTING_HOSTS", "").split(/[\s,;]+/).map(canonicalEmail).filter(Boolean),
 };
+cfg.demoRequests = cfg.demoRequests ? cfg.demoRequests === "true" : /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/.test(cfg.baseUrl);
 
 export const mocks = {
   stripe: !cfg.stripeSecret,

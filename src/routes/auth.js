@@ -2,16 +2,24 @@ import { Router } from "express";
 import bcrypt from "bcryptjs";
 import crypto from "node:crypto";
 import { db } from "../db.js";
-import { cfg } from "../config.js";
+import { cfg, canonicalEmail } from "../config.js";
 import { DEFAULT_STEPS } from "../jobs/reminders.js";
 import { sendMail } from "../integrations/email.js";
 
 const r = Router();
 
+/** The account of an address as typed: its exact spelling first (accounts older than the canonical spelling keep theirs), then the canonical one. */
+const ownerByEmail = typed => {
+  const s = typeof typed === "string" ? typed : "";
+  return (s && db.prepare("SELECT * FROM owners WHERE email=?").get(s)) || db.prepare("SELECT * FROM owners WHERE email=?").get(canonicalEmail(s));
+};
+
 r.post("/register", (req, res) => {
-  const { name, email, password } = req.body || {};
+  const { name, password } = req.body || {};
+  // stored in one spelling only, so that "Anna@…" and "anna@…" cannot be two accounts (LISTING_HOSTS relies on it)
+  const email = typeof req.body?.email === "string" ? canonicalEmail(req.body.email) : "";
   if (!name || !email || !password || password.length < 8) return res.status(400).json({ error: "name, email and a password of 8+ characters are required" });
-  if (db.prepare("SELECT 1 FROM owners WHERE email=?").get(email)) return res.status(409).json({ error: "e-mail already registered" });
+  if (db.prepare("SELECT 1 FROM owners WHERE email=? OR lower(trim(email))=?").get(email, email)) return res.status(409).json({ error: "e-mail already registered" });
   const trialEnds = new Date(Date.now() + cfg.trialDays * 864e5).toISOString().slice(0, 10);
   const info = db.prepare("INSERT INTO owners (name,email,password_hash,plan,plan_status,trial_ends) VALUES (?,?,?,'trial','trialing',?)").run(name, email, bcrypt.hashSync(password, 10), trialEnds);
   db.prepare("INSERT INTO reminder_settings (owner_id, enabled, steps_json) VALUES (?,1,?)").run(info.lastInsertRowid, JSON.stringify(DEFAULT_STEPS));
@@ -21,7 +29,7 @@ r.post("/register", (req, res) => {
 
 r.post("/login", (req, res) => {
   const { email, password } = req.body || {};
-  const o = db.prepare("SELECT * FROM owners WHERE email=?").get(email || "");
+  const o = ownerByEmail(email);
   if (!o || !bcrypt.compareSync(password || "", o.password_hash)) return res.status(401).json({ error: "wrong e-mail or password" });
   req.session.ownerId = o.id;
   res.json({ ok: true, owner: { id: o.id, name: o.name, email: o.email } });
@@ -29,11 +37,11 @@ r.post("/login", (req, res) => {
 
 /** Password reset: a one-hour token by e-mail. Always answers ok so e-mail addresses cannot be probed. */
 r.post("/forgot", async (req, res) => {
-  const o = db.prepare("SELECT * FROM owners WHERE email=?").get(req.body?.email || "");
+  const o = ownerByEmail(req.body?.email);
   if (o) {
     const t = crypto.randomBytes(24).toString("base64url");
     db.prepare("UPDATE owners SET reset_token=?, reset_expires=? WHERE id=?").run(t, new Date(Date.now() + 3600e3).toISOString(), o.id);
-    await sendMail({ to: o.email, subject: "Reset your Soggiorno password", text: `Open this link within one hour to set a new password:\n${cfg.baseUrl}/reset/${t}\n\nIf you did not ask for this, ignore the e-mail.` });
+    await sendMail({ ownerId: o.id, to: o.email, subject: "Reset your Soggiorno password", text: `Open this link within one hour to set a new password:\n${cfg.baseUrl}/reset/${t}\n\nIf you did not ask for this, ignore the e-mail.` });
   }
   res.json({ ok: true });
 });
