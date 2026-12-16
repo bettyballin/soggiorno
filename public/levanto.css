@@ -33,9 +33,15 @@ html{scroll-behavior:smooth;scroll-padding-top:72px;scrollbar-gutter:stable}
 .top{position:sticky;top:0;z-index:20;background:rgba(243,232,217,.9);-webkit-backdrop-filter:saturate(1.2) blur(12px);backdrop-filter:saturate(1.2) blur(12px);border-bottom:1px solid transparent;transition:border-color .2s}
 .top.scrolled{border-bottom-color:var(--line)}
 .top .in{max-width:var(--max);margin:0 auto;padding:11px var(--pad);display:flex;align-items:center;gap:28px}
-.lv .brand{padding:0;gap:9px;flex:0 0 auto;font-family:var(--serif);font-size:21px;font-weight:400;letter-spacing:0;color:var(--espresso)}
-.lv .brand svg{flex:0 0 26px}
-.lv .brand .town{font-family:var(--script);font-size:24px;line-height:1;color:var(--caramel);margin-left:1px}
+/* the name: the wind rose with its 6, "6venti" in the serif (the 6 in the blue of the mark's) and the place in small spaced capitals below */
+.lv .brand{display:grid;grid-template-columns:auto auto;grid-template-rows:auto auto;gap:1px 10px;align-items:center;padding:0;flex:0 0 auto;color:var(--espresso);text-decoration:none}
+.lv .brand:hover{text-decoration:none}
+.lv .brand svg{grid-row:1/3;display:block}
+.lv .brand .wm{font-family:var(--serif);font-size:25px;font-weight:400;line-height:.95;letter-spacing:.01em;align-self:end}
+.lv .brand .wm b{font-weight:400;color:var(--deep)}
+.lv .brand .place{font-size:9.5px;font-weight:600;letter-spacing:.22em;text-transform:uppercase;color:var(--mocha);line-height:1.3;align-self:start;white-space:nowrap}
+.fbrand .brand .wm{font-size:30px}
+.fbrand .brand .place{font-size:10.5px}
 .mainnav{display:flex;justify-content:center;gap:4px;flex:1 1 auto;min-width:0}
 .mainnav a{color:var(--ink);font-size:12px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;padding:8px 10px;white-space:nowrap;border-bottom:1.5px solid transparent}
 .mainnav a:hover{color:var(--espresso);text-decoration:none;border-bottom-color:var(--sand)}
@@ -182,6 +188,7 @@ details[open] > summary > .more{transform:rotate(45deg);background:var(--espress
 .price b{font-family:var(--serif);font-size:21px;font-weight:400;color:var(--espresso)}
 .specs{list-style:none;margin:0;padding:12px 0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 16px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);font-size:14px;font-weight:500;color:var(--espresso)}
 .specs li{display:inline-flex;align-items:center;gap:7px;white-space:nowrap;min-width:0}
+.specs.short{grid-template-columns:repeat(4,minmax(0,1fr))}
 .specs .ic{width:18px;height:18px;color:var(--caramel)}
 .amen{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
 .amen li{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:50%;background:var(--shore);color:var(--deep)}
@@ -190,9 +197,10 @@ details[open] > summary > .more{transform:rotate(45deg);background:var(--espress
 .code{font-size:11px;letter-spacing:.08em;color:var(--mocha);line-height:1.4;min-width:0;overflow-wrap:anywhere}
 .code b{font-weight:600;color:var(--ink)}
 .code span{font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:0}
-.apt-card.host-tile{justify-content:center;align-items:flex-start;gap:16px;padding:36px 32px;background:var(--shore)}
+/* the invitation to hosts: a strip across the whole list, whatever the number of apartments */
+.apt-card.host-tile{grid-column:1/-1;flex-direction:row;flex-wrap:wrap;align-items:center;gap:14px 20px;padding:22px 28px;background:var(--shore)}
 .host-tile .ico{background:var(--cream);color:var(--mocha)}
-.host-tile h3{font-size:27px;line-height:1.15}
+.host-tile h3{font-size:25px;line-height:1.15;flex:1 1 12em}
 .apts-flash{margin-bottom:22px;font-size:15px}
 .apts-msg{grid-column:1/-1;padding:40px 0;text-align:center;display:flex;flex-direction:column;align-items:center;gap:14px;color:var(--ink);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
 .static-note{margin:0 0 28px}
@@ -304,6 +312,14 @@ dialog.req::backdrop{background:rgba(51,36,27,.55);-webkit-backdrop-filter:blur(
   .mainnav{gap:0}
   .mainnav a{padding:8px 7px;letter-spacing:.12em}
 }
+/* just above the width where the links fold into the menu button the header is full (in French above all):
+   the name stands alone there, as on phones */
+@media (min-width:1011px) and (max-width:1080px){
+  .top .brand .place{display:none}
+  .top .brand{grid-template-rows:auto}
+  .top .brand svg{grid-row:1}
+  .top .brand .wm{align-self:center}
+}
 @media (max-width:1010px){
   .menu-btn{display:inline-flex}
   .top-login{display:none}
@@ -345,8 +361,10 @@ dialog.req::backdrop{background:rgba(51,36,27,.55);-webkit-backdrop-filter:blur(
   .top .in{gap:10px}
   .top-r{gap:8px}
   html{scroll-padding-top:64px}
-  .lv .brand span:not(.town){display:none}
-  .lv .brand .town{font-size:26px}
+  .top .brand .place{display:none}
+  .top .brand{grid-template-rows:auto}
+  .top .brand svg{grid-row:1;width:30px;height:30px}
+  .top .brand .wm{align-self:center}
   /* on a phone every tile is a row: symbol, title, "+" */
   .tiles.reasons,.tiles.flow,.tiles.feats,.tiles.hsteps{grid-template-columns:1fr;gap:0;border-top:1px solid var(--line)}
   .tiles .tile{border-bottom:1px solid var(--line)}

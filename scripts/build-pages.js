@@ -6,7 +6,7 @@
  *
  * What goes in: the page in its four languages, one folder each (it/, en/, de/, fr/), written the way the server
  * writes them (src/startPage.js); the site's own address as an English page that sends visitors on to their language;
- * the five sample apartments as apartments.json instead of the API; the stylesheets, scripts and pictures; and the
+ * the sample apartments as apartments.json instead of the API; the stylesheets, scripts and pictures; and the
  * privacy notice for guests. Nothing else: the source code, the tests, the legal records and the data stay out.
  *
  * What a static copy cannot do: there is no server behind it, so nothing is stored or sent. The sample apartments
@@ -71,7 +71,8 @@ const local = p => (typeof p === "string" && p.startsWith("/") && !p.startsWith(
 const apartments = listedApartments().filter(a => a.sample).map(publicApartment).map(a => ({ ...a, photo: local(a.photo) }));
 db.close();
 fs.rmSync(tmp, { recursive: true, force: true });
-if (apartments.length !== 5) throw new Error(`expected the five sample apartments, found ${apartments.length}`);
+const { LEVANTO_APARTMENTS } = await import("../src/levantoDemo.js");
+if (apartments.length !== LEVANTO_APARTMENTS.length) throw new Error(`expected the ${LEVANTO_APARTMENTS.length} sample apartments, found ${apartments.length}`);
 
 /** One rendered page made static: no fonts from elsewhere, links below the site's path, one folder per language. */
 function staticPage(html, lang, isRoot) {

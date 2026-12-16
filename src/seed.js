@@ -7,7 +7,7 @@ import { TOWN, cleanListing } from "./listing.js";
 import { LEVANTO_APARTMENTS, LEVANTO_TAX } from "./levantoDemo.js";
 
 export function seedIfEmpty() {
-  if (db.prepare("SELECT COUNT(*) c FROM owners").get().c) { backfillDemoPhotos(); backfillLevanto(); return; }
+  if (db.prepare("SELECT COUNT(*) c FROM owners").get().c) { backfillDemoPhotos(); backfillLevanto(); updateLevantoSamples(); return; }
   const o = db.prepare("INSERT INTO owners (name,email,password_hash) VALUES (?,?,?)").run("Demo Host", "demo@soggiorno.test", bcrypt.hashSync("demo1234", 10)).lastInsertRowid;
   db.prepare("INSERT INTO reminder_settings (owner_id,enabled,steps_json) VALUES (?,1,?)").run(o, JSON.stringify(DEFAULT_STEPS));
   const A = db.prepare("INSERT INTO apartments (owner_id,type,name,city,address,checkin,checkout,access_notes,rent,utilities,deposit,due_day) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)");
@@ -37,7 +37,7 @@ export function seedIfEmpty() {
   db.prepare("INSERT INTO portals (owner_id,type,name,url,mode) VALUES (?,?,?,?,?)").run(o, "alloggiati", "Polizia di Stato · Alloggiati Web", "https://alloggiatiweb.poliziadistato.it", "api");
   const demoRecipe = fs.readFileSync(new URL("../recipes/demo-portal.json", import.meta.url), "utf8");
   db.prepare("INSERT INTO portals (owner_id,type,name,url,mode,recipe,credentials_enc) VALUES (?,?,?,?,?,?,?)").run(o, "comune", "Comune di Esempio · demo portal", "http://localhost:3000/demo-portal", "recipe", demoRecipe, encrypt({ user: "demo", password: "demo" }));
-  seedLevanto(o); db.prepare("INSERT OR REPLACE INTO meta (key,value) VALUES ('levanto-demo',?)").run(new Date().toISOString());
+  seedLevanto(o); markLevanto();
   console.log("Seeded demo data. Login: demo@soggiorno.test / demo1234");
 }
 if (process.argv[1] && process.argv[1].endsWith("seed.js")) seedIfEmpty();
@@ -49,17 +49,22 @@ function backfillDemoPhotos() {
   P.run("/img/apt-balcony.jpg", demo.id, "Casa Lumière"); P.run("/img/apt-lounge.jpg", demo.id, "Loft Navigli"); P.run("/img/apt-living.jpg", demo.id, "Via Pastrengo 8");
 }
 
-/** Five sample apartments in Levanto, shown on the start page, with two bookings and one open booking request. */
+/** One sample apartment of levantoDemo.js for the demo account, listed on the start page with the town's tax rule. */
+const insertSample = (ownerId, a) => db.prepare("INSERT INTO apartments (owner_id,type,name,city,address,comune_name,checkin,checkout,access_notes,photo,cin,tax_rules,tax_per_night,tax_min_age,listed,listing) VALUES (?,'ST',?,?,?,?,?,?,?,?,?,?,?,?,1,?)")
+  .run(ownerId, a.name, TOWN, a.address, TOWN, a.checkin, a.checkout, a.access_notes, a.photo, a.cin,
+    JSON.stringify(LEVANTO_TAX), LEVANTO_TAX.rate, LEVANTO_TAX.exempt_under_age - 1, JSON.stringify(cleanListing(a.listing))).lastInsertRowid;
+/** The samples are in: neither the first set nor its replacement (updateLevantoSamples) is added again. */
+const markLevanto = () => { const now = new Date().toISOString(); for (const k of ["levanto-demo", "levanto-demo-2"]) db.prepare("INSERT OR REPLACE INTO meta (key,value) VALUES (?,?)").run(k, now); };
+
+/** The sample apartments in Levanto, shown on the start page, with two bookings and one open booking request. */
 export function seedLevanto(ownerId) {
   const d = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
-  const A = db.prepare("INSERT INTO apartments (owner_id,type,name,city,address,comune_name,checkin,checkout,access_notes,photo,cin,tax_rules,tax_per_night,tax_min_age,listed,listing) VALUES (?,'ST',?,?,?,?,?,?,?,?,?,?,?,?,1,?)");
-  const ids = LEVANTO_APARTMENTS.map(a => A.run(ownerId, a.name, TOWN, a.address, TOWN, a.checkin, a.checkout, a.access_notes, a.photo, a.cin,
-    JSON.stringify(LEVANTO_TAX), LEVANTO_TAX.rate, LEVANTO_TAX.exempt_under_age - 1, JSON.stringify(cleanListing(a.listing))).lastInsertRowid);
+  const ids = LEVANTO_APARTMENTS.map(a => insertSample(ownerId, a));
   const B = db.prepare("INSERT INTO bookings (apartment_id,guest_name,email,from_date,to_date,pax,token,status) VALUES (?,?,?,?,?,?,?,'confirmed')");
   B.run(ids[0], "K. Lindqvist", "lindqvist@example.com", d(6), d(11), 2, token());
   B.run(ids[2], "Fam. Brunner", "brunner@example.com", d(14), d(21), 4, token());
   db.prepare("INSERT INTO enquiries (apartment_id,name,email,phone,from_date,to_date,pax,message,lang) VALUES (?,?,?,?,?,?,?,?,?)")
-    .run(ids[3], "Anna Keller", "anna.keller@example.com", "", d(30), d(35), 3, "Guten Tag, ist die Terrasse für ein Kleinkind sicher, und gibt es ein Kinderbett? Vielen Dank!", "de");
+    .run(ids[3], "Anna Keller", "anna.keller@example.com", "", d(30), d(35), 3, "Guten Tag, ist der Garten für ein Kleinkind sicher, und gibt es ein Kinderbett? Vielen Dank!", "de");
   return ids.length;
 }
 /** Databases that already hold the demo account get the sample Levanto apartments once; deleting them is final. */
@@ -70,8 +75,35 @@ function backfillLevanto() {
   db.exec("BEGIN");
   try {
     const n = seedLevanto(demo.id);
-    db.prepare("INSERT INTO meta (key,value) VALUES ('levanto-demo',?)").run(new Date().toISOString());
+    markLevanto();
     db.exec("COMMIT");
     console.log(`Added ${n} sample Levanto apartments to the demo account (once). Delete them under Short-term if you do not want them.`);
   } catch (e) { db.exec("ROLLBACK"); console.error("Sample Levanto apartments not added:", e.message); }
+}
+
+/**
+ * Up to 0.4.4 the demo account had five invented Levanto apartments. They become the hosts' own apartments of
+ * levantoDemo.js, once: each invented one still there under its name and CIN is changed in place (its bookings and
+ * requests stay), one the host renamed is left alone, and the apartments beyond the first five are added only if any
+ * invented one was still there, so that samples the host deleted stay deleted.
+ */
+const OLD_SAMPLES = ["Il Poggiolo", "Persiane Verdi", "Casa Gattafin", "Le Fasce", "Onda Lunga"];
+export function updateLevantoSamples() {
+  const demo = db.prepare("SELECT id FROM owners WHERE email='demo@soggiorno.test'").get(); if (!demo) return;
+  if (!db.prepare("SELECT 1 FROM meta WHERE key='levanto-demo'").get()) return; // never had samples: backfillLevanto adds them
+  if (db.prepare("SELECT 1 FROM meta WHERE key='levanto-demo-2'").get()) return;
+  db.exec("BEGIN");
+  try {
+    const find = db.prepare("SELECT id FROM apartments WHERE owner_id=? AND name=? AND cin=?");
+    const U = db.prepare("UPDATE apartments SET name=?, address=?, checkin=?, checkout=?, access_notes=?, photo=?, cin=?, listing=? WHERE id=?");
+    let changed = 0;
+    OLD_SAMPLES.forEach((name, i) => {
+      const old = find.get(demo.id, name, `IT011017C2DEMO000${i + 1}`), a = LEVANTO_APARTMENTS[i];
+      if (old && a) { U.run(a.name, a.address, a.checkin, a.checkout, a.access_notes, a.photo, a.cin, JSON.stringify(cleanListing(a.listing)), old.id); changed++; }
+    });
+    const added = changed ? LEVANTO_APARTMENTS.slice(OLD_SAMPLES.length).map(a => insertSample(demo.id, a)).length : 0;
+    db.prepare("INSERT OR REPLACE INTO meta (key,value) VALUES ('levanto-demo-2',?)").run(new Date().toISOString());
+    db.exec("COMMIT");
+    if (changed) console.log(`The sample Levanto apartments are now the hosts' own: ${changed} changed, ${added} added.`);
+  } catch (e) { db.exec("ROLLBACK"); console.error("Sample Levanto apartments not updated:", e.message); }
 }

@@ -150,7 +150,7 @@
       <div class="phw"><button type="button" class="ph" data-open="${a.id}" tabindex="-1" aria-hidden="true">${a.photo ? `<img src="${esc(a.photo)}" alt="" loading="lazy" width="800" height="600">` : `<span class="none">${icon("home")}</span>`}</button>${tags(a)}</div>
       <div class="b">
         <div class="head"><h3 id="apt-${a.id}-n">${esc(a.name)}</h3>${price(a)}</div>
-        <ul class="specs">${specs(a).map(spec).join("")}</ul>
+        ${(sp => `<ul class="specs${sp.length <= 4 ? " short" : ""}">${sp.map(spec).join("")}</ul>`)(specs(a))}
         ${feats.length ? amenities(feats) : ""}
         <div class="foot"><span class="code">${codes(a)}</span><button type="button" class="btn" data-open="${a.id}" aria-describedby="apt-${a.id}-n">${esc(t(ask ? "details_btn" : "details_only"))}${icon("next")}</button></div>
       </div>

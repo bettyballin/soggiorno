@@ -22,7 +22,7 @@ const { db } = await import("../src/db.js");
 const { cfg, mocks } = await import("../src/config.js");
 const L = await import("../src/listing.js");
 const { LEVANTO_APARTMENTS, LEVANTO_TAX } = await import("../src/levantoDemo.js");
-const { seedLevanto, seedIfEmpty } = await import("../src/seed.js");
+const { seedLevanto, seedIfEmpty, updateLevantoSamples } = await import("../src/seed.js");
 const { purgeEnquiries, purgeOutbox, ENQUIRY_RETENTION_DAYS, OUTBOX_RETENTION_DAYS, reportLimitHours, openDeadlines, clockTime, zonedTime } = await import("../src/jobs/scheduler.js");
 const { rulesOf } = await import("../src/tax.js");
 const { default: site, perVisitor, DAILY_CAP, DAILY_PER_VISITOR } = await import("../src/routes/public.js");
@@ -70,7 +70,7 @@ test("publicApartment gives out nothing private", () => {
   assert.equal(L.publicApartment({ ...row, sample: 1 }).sample, true);
   for (const bad of ["https://evil.example/x.png", "//evil.example/x.png", "/photos/../../etc/passwd", "javascript:alert(1)", "/uploads/x.jpg", 5])
     assert.equal(L.publicApartment({ ...row, photo: bad }).photo, null, String(bad));
-  assert.equal(L.publicApartment({ ...row, photo: "/img/levanto/apt-seafront.svg" }).photo, "/img/levanto/apt-seafront.svg");
+  assert.equal(L.publicApartment({ ...row, photo: "/img/levanto/apts/napoleone.webp" }).photo, "/img/levanto/apts/napoleone.webp");
   // whatever the row holds, what the visitors download is bounded
   const wild = L.publicApartment({ ...row, name: "N".repeat(300), checkin: "15:00 <b>", cin: "C".repeat(90),
     tax_rules: JSON.stringify({ rate: 1e9, exempt_under_age: "x", max_nights: -3, seasons: [{ from: "06-01", to: "09-30", rate: 2 }, { from: "<script>", to: "x", rate: 9 }, null, "s"] }) });
@@ -197,8 +197,8 @@ const call = async (method, path, body, { ip, as } = {}) => {
 const request = (patch = {}) => ({ apartment_id: realId, name: "Greta Sommer", email: "greta@example.org", phone: "", from_date: day(40), to_date: day(45), pax: 2, message: "Is there a cot?", lang: "de", consent: true, website: "", ...patch });
 const stored = () => db.prepare("SELECT * FROM enquiries WHERE apartment_id=? ORDER BY id").all(realId);
 
-test("sample data: five Levanto apartments with the town's tourist-tax rule", () => {
-  assert.equal(seeded, 5); assert.equal(LEVANTO_APARTMENTS.length, 5);
+test("sample data: six Levanto apartments with the town's tourist-tax rule", () => {
+  assert.equal(seeded, 6); assert.equal(LEVANTO_APARTMENTS.length, 6);
   assert.deepEqual(LEVANTO_TAX, { rate: 1.5, exempt_under_age: 14, max_nights: 3, seasons: [] });
   const names = new Set();
   for (const a of LEVANTO_APARTMENTS) {
@@ -210,9 +210,9 @@ test("sample data: five Levanto apartments with the town's tourist-tax rule", ()
     assert.match(a.cin, /DEMO/, a.name + ": the CIN must be recognisable as a placeholder");
     assert.match(a.address, /example/i, a.name + ": the address must be recognisable as an example");
   }
-  assert.equal(names.size, 5);
+  assert.equal(names.size, 6);
   const rows = db.prepare("SELECT * FROM apartments WHERE owner_id=?").all(demoId);
-  assert.equal(rows.length, 5);
+  assert.equal(rows.length, 6);
   for (const r of rows) { assert.equal(r.listed, 1); assert.equal(r.city, L.TOWN); assert.deepEqual(JSON.parse(r.tax_rules), LEVANTO_TAX); }
   assert.equal(db.prepare("SELECT COUNT(*) c FROM enquiries e JOIN apartments a ON a.id=e.apartment_id WHERE a.owner_id=? AND e.status='new'").get(demoId).c, 1);
 });
@@ -224,8 +224,8 @@ test("GET /api/public/apartments lists what hosts switched on: in Levanto, short
   const ids = r.body.apartments.map(a => a.id);
   assert.ok(ids.includes(realId) && ids.includes(otherApt));
   for (const id of [hiddenId, elsewhereId, longTermId, noCinId]) assert.ok(!ids.includes(id), "apartment " + id + " must not be public");
-  assert.equal(r.body.apartments.length, 7);
-  assert.equal(r.body.apartments.filter(a => a.sample).length, 5, "the demo account's apartments are marked as examples");
+  assert.equal(r.body.apartments.length, 8);
+  assert.equal(r.body.apartments.filter(a => a.sample).length, 6, "the demo account's apartments are marked as examples");
   const real = r.body.apartments.find(a => a.id === realId);
   assert.equal("sample" in real, false); assert.equal(real.sleeps, 3); assert.equal(real.desc.en, "A real flat.");
   const json = JSON.stringify(r.body);
@@ -239,7 +239,7 @@ test("one stored value that cannot be read never hides the list", async () => {
   db.prepare("UPDATE apartments SET tax_rules='null', listing='{not json' WHERE id=?").run(otherApt);
   try {
     const r = await call("GET", "/api/public/apartments");
-    assert.equal(r.status, 200); assert.equal(r.body.apartments.length, 7);
+    assert.equal(r.status, 200); assert.equal(r.body.apartments.length, 8);
     const a = r.body.apartments.find(x => x.id === otherApt);
     assert.equal(a.tax.rate, 1.5); assert.equal("sleeps" in a, false); assert.equal(a.name, "Casa Altrui");
     // the dashboard of that host still opens too
@@ -541,11 +541,36 @@ test("a database that already has the demo account gets the sample apartments on
   const count = () => db.prepare("SELECT COUNT(*) c FROM apartments WHERE owner_id=?").get(demoId).c;
   db.prepare("DELETE FROM apartments WHERE owner_id=?").run(demoId); // as if the database were older than the Levanto page
   assert.equal(db.prepare("SELECT 1 FROM meta WHERE key='levanto-demo'").get(), undefined);
-  seedIfEmpty(); assert.equal(count(), 5);
-  seedIfEmpty(); assert.equal(count(), 5, "not added a second time");
+  seedIfEmpty(); assert.equal(count(), 6);
+  seedIfEmpty(); assert.equal(count(), 6, "not added a second time");
   db.prepare("DELETE FROM apartments WHERE owner_id=?").run(demoId);
   seedIfEmpty(); assert.equal(count(), 0, "samples the host deleted stay deleted");
   assert.equal(db.prepare("SELECT COUNT(*) c FROM apartments WHERE owner_id=?").get(hostId).c, 5, "other hosts are left alone");
+});
+
+test("the five invented samples of earlier versions become the hosts' apartments once, leaving what the host changed", () => {
+  const rows = () => db.prepare("SELECT id, name, photo, cin, listing FROM apartments WHERE owner_id=? ORDER BY id").all(demoId);
+  const old = ["Il Poggiolo", "Persiane Verdi", "Casa Gattafin", "Le Fasce", "Onda Lunga"];
+  const O = db.prepare("INSERT INTO apartments (owner_id,type,name,city,cin,listed,listing,photo) VALUES (?,'ST',?,'Levanto',?,1,'{}','/img/levanto/apt-old.svg')");
+  db.prepare("DELETE FROM meta WHERE key='levanto-demo-2'").run(); // a database of 0.4.4: the first samples, not the second
+  const ids = old.map((n, i) => Number(O.run(demoId, n, `IT011017C2DEMO000${i + 1}`).lastInsertRowid));
+  db.prepare("UPDATE apartments SET name='Casa di Anna' WHERE id=?").run(ids[1]); // renamed by the host
+  db.prepare("DELETE FROM apartments WHERE id=?").run(ids[4]); // deleted by the host
+  try {
+    seedIfEmpty();
+    const after = rows();
+    assert.deepEqual(after.map(r => r.name), ["Napoleone", "Casa di Anna", "Cicerone", "Luigi XIV", "Churchill"].sort((a, b) => after.find(r => r.name === a).id - after.find(r => r.name === b).id));
+    const byName = Object.fromEntries(after.map(r => [r.name, r]));
+    assert.equal(byName.Napoleone.id, ids[0], "changed in place: its bookings and requests stay");
+    assert.equal(byName["Luigi XIV"].id, ids[2]); assert.equal(byName.Cicerone.id, ids[3]);
+    assert.equal(byName["Casa di Anna"].photo, "/img/levanto/apt-old.svg", "what the host renamed is left alone");
+    assert.ok(!after.some(r => r.name === "Charlot"), "the sample the host deleted stays deleted");
+    assert.equal(byName.Churchill.cin, "IT011017C2DEMO0006", "the sixth is added");
+    assert.deepEqual(JSON.parse(byName.Napoleone.listing), L.cleanListing(LEVANTO_APARTMENTS[0].listing));
+    assert.ok(db.prepare("SELECT 1 FROM meta WHERE key='levanto-demo-2'").get());
+    updateLevantoSamples(); seedIfEmpty();
+    assert.deepEqual(rows(), after, "only once");
+  } finally { db.prepare("DELETE FROM apartments WHERE owner_id=?").run(demoId); }
 });
 
 /* ---------- the page and its texts ---------- */
@@ -758,7 +783,7 @@ test("the static copy for GitHub Pages: the page in four languages and the sampl
     assert.ok(read("index.html").startsWith('<!doctype html>\n<html lang="en" data-static="/site/" data-static-root>'), "the site's own address");
     const list = JSON.parse(read("apartments.json"));
     assert.equal(list.sample_requests, false);
-    assert.equal(list.apartments.length, 5);
+    assert.equal(list.apartments.length, 6);
     for (const a of list.apartments) {
       assert.ok(a.sample && a.cin, a.name);
       assert.ok(a.photo.startsWith("/site/img/levanto/") && fs.existsSync(path.join(out, a.photo.slice("/site/".length))), a.photo);
@@ -841,9 +866,9 @@ test("the server sends the start page in the right language with strict headers,
     const f = await get(file); assert.equal(f.status, 200, file); assert.match(f.headers.get("content-type"), type, file);
   }
 
-  // a fresh installation shows the five sample apartments; on a local address requests to them are passed on
+  // a fresh installation shows the six sample apartments; on a local address requests to them are passed on
   const list = await (await get("/api/public/apartments")).json();
-  assert.equal(list.apartments.length, 5); assert.ok(list.apartments.every(a => a.sample && a.cin)); assert.equal(list.sample_requests, true);
+  assert.equal(list.apartments.length, 6); assert.ok(list.apartments.every(a => a.sample && a.cin)); assert.equal(list.sample_requests, true);
   const post = (path, body) => fetch(origin + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: typeof body === "string" ? body : JSON.stringify(body) });
   const sent = await post("/api/public/enquiries", request({ apartment_id: list.apartments[0].id, pax: 1 }));
   assert.equal(sent.status, 200); assert.deepEqual(await sent.json(), { ok: true });
