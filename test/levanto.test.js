@@ -650,7 +650,7 @@ test("the server sends the page in the visitor's language", () => {
     assert.ok(head.includes(`<link rel="canonical" href="https://example.test/?lang=${lang}">`));
     for (const l of ["en", "it", "de", "fr"]) assert.ok(head.includes(`<link rel="alternate" hreflang="${l}" href="https://example.test/?lang=${l}">`));
     assert.ok(head.includes('<link rel="alternate" hreflang="x-default" href="https://example.test/">'));
-    assert.ok(head.includes('<meta property="og:image" content="https://example.test/img/levanto/share.png">'));
+    assert.ok(head.includes('<meta property="og:image" content="https://example.test/img/levanto/share.jpg">'));
     // the language switch is a row of links that work without the script; the current one is marked
     const switcher = /<div class="seg langs"[^>]*>([\s\S]*?)<\/div>/.exec(page)[1];
     for (const l of ["en", "it", "de", "fr"]) assert.ok(switcher.includes(`<a href="/?lang=${l}" data-lang="${l}" lang="${l}" hreflang="${l}"`), "language link " + l);
@@ -661,7 +661,7 @@ test("the server sends the page in the visitor's language", () => {
     const tags = s => s.slice(s.indexOf("<body")).match(/<\/?[a-z0-9]+/g).join(" ");
     assert.equal(tags(page), tags(html));
   }
-  assert.ok(fs.existsSync("public/img/levanto/share.png"), "the picture for link previews");
+  assert.ok(fs.existsSync("public/img/levanto/share.jpg"), "the picture for link previews");
 
   // characters that mean something in HTML arrive as text
   const odd = renderStartPage(html, { en: { ...T.en, hero_title: 'A <b> & "c" $1', hero_alt: 'x" onload="y' } }, "en", "http://h");
@@ -701,7 +701,7 @@ test("page: every icon and every in-page link has its target", () => {
   // the page is sent with a content-security policy that allows no inline script or style (src/server.js)
   assert.ok(!/<[^>]+\sstyle=|<style|<[^>]+\son[a-z]+=|<script(?![^>]*\ssrc=)/i.test(html), "no inline style, script or event handler in the page");
   assert.ok(!/style="|\son[a-z]+="|setAttribute\("style"|cssText/.test(script), "none written by the script either");
-  for (const f of ["/levanto.css", "/levanto.js", "/levanto-i18n.js", "/img/levanto/hero.svg"]) { assert.ok(html.includes(f), f + " is not referenced"); assert.ok(fs.existsSync("public" + f), f + " is missing"); }
+  for (const f of ["/levanto.css", "/levanto.js", "/levanto-i18n.js", "/img/levanto/hero.webp"]) { assert.ok(html.includes(f), f + " is not referenced"); assert.ok(fs.existsSync("public" + f), f + " is missing"); }
 });
 
 test("the pictures of the gallery are there, stay light, load nothing from elsewhere and are described in every language", () => {
@@ -808,7 +808,7 @@ test("the server sends the start page in the right language with strict headers,
     assert.ok(page.includes(`<html lang="${lang}"`), what);
     assert.ok(page.includes(`<title>${T[lang].title}</title>`), what);
     assert.ok(page.includes(`<link rel="canonical" href="http://localhost:${port}/?lang=${lang}">`), what);
-    assert.ok(page.includes(`<meta property="og:image" content="http://localhost:${port}/img/levanto/share.png">`), what);
+    assert.ok(page.includes(`<meta property="og:image" content="http://localhost:${port}/img/levanto/share.jpg">`), what);
   }
   const r = await get("/", german);
   assert.match(r.headers.get("vary"), /Accept-Language/); assert.match(r.headers.get("vary"), /Cookie/);
@@ -824,7 +824,7 @@ test("the server sends the start page in the right language with strict headers,
     const moved = await get(from); assert.equal(moved.status, 302, from); assert.equal(moved.headers.get("location"), to, from);
   }
   const host = await get("/host"); assert.equal(host.status, 200); assert.ok((await host.text()).includes("/owner.js"));
-  for (const [file, type] of [["/levanto.js", /javascript/], ["/levanto-i18n.js", /javascript/], ["/levanto.css", /css/], ["/img/levanto/share.png", /image\/png/], ["/img/levanto/hero.svg", /image\/svg/], [html.match(/<img src="(\/img\/levanto\/art\/[^"]+)"/)[1], /^image\//], ["/legal/privacy-guest.html", /html/]]) {
+  for (const [file, type] of [["/levanto.js", /javascript/], ["/levanto-i18n.js", /javascript/], ["/levanto.css", /css/], ["/img/levanto/share.jpg", /image\/jpeg/], ["/img/levanto/hero.webp", /image\/webp/], [html.match(/<img src="(\/img\/levanto\/art\/[^"]+)"/)[1], /^image\//], ["/legal/privacy-guest.html", /html/]]) {
     const f = await get(file); assert.equal(f.status, 200, file); assert.match(f.headers.get("content-type"), type, file);
   }
 

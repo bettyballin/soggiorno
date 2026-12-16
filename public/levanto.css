@@ -55,11 +55,11 @@ html{scroll-behavior:smooth;scroll-padding-top:76px;scrollbar-gutter:stable}
 /* ---------- hero ---------- */
 /* The picture is a card beside the text: it starts where the text column ends and runs to the right edge of the
    window (on very wide screens it stops 960px right of the centre), so no text ever lies on the picture.
-   The crop keeps the castle at the right edge in view whatever the card's shape (cqh = 1% of the card's height). */
+   The picture is a landscape photo: the card shows its full height and crops the sides, keeping the woman in the boat,
+   left of the middle, in view; on narrow screens the card is wide and the photo is cropped a little at top and bottom. */
 .hero{position:relative;overflow:hidden;isolation:isolate;--hero-text:clamp(410px,44vw,510px);--hero-art-w:min(calc(50vw - 20px),calc(100vw - var(--pad) - var(--hero-text) - 48px))}
-.hero-art{position:absolute;z-index:-1;top:50%;right:0;left:max(calc(50% + 20px),calc(var(--pad) + var(--hero-text) + 48px));height:min(calc(100% - 56px),calc(var(--hero-art-w) * 1.36));transform:translateY(-50%);border-radius:28px 0 0 28px;overflow:hidden;background:var(--sea-soft);container-type:size}
-.hero-art img{width:100%;height:100%;object-fit:cover;object-position:78% 40%;display:block}
-@supports (width:1cqh){.hero-art img{object-position:right -14.5cqh top 0}}
+.hero-art{position:absolute;z-index:-1;top:50%;right:0;left:max(calc(50% + 20px),calc(var(--pad) + var(--hero-text) + 48px));height:min(calc(100% - 56px),calc(var(--hero-art-w) * 1.36));transform:translateY(-50%);border-radius:28px 0 0 28px;overflow:hidden;background:var(--sea-soft)}
+.hero-art img{width:100%;height:100%;object-fit:cover;object-position:18% 50%;display:block}
 @media (min-width:1921px){.hero-art{left:calc(50% + 20px);right:calc(50% - 960px);border-radius:28px}}
 .hero-in{padding-top:clamp(48px,8vw,104px);padding-bottom:clamp(48px,7.5vw,100px);display:flex;flex-direction:column;align-items:flex-start;gap:20px;min-height:min(680px,calc(100vh - 62px));justify-content:center}
 .hero-in > *,.hero .lead{max-width:var(--hero-text)}
@@ -117,7 +117,7 @@ html{scroll-behavior:smooth;scroll-padding-top:76px;scrollbar-gutter:stable}
 .seasons .months{font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
 .seasons p{font-size:14px;margin-top:6px}
 
-/* ---------- pictures: four posters on a cream wall (one row on wide screens, two by two below 940px) ---------- */
+/* ---------- pictures: three posters and a photo on a cream wall (one row on wide screens, two by two below 940px) ---------- */
 .sec.art{background:var(--sand-soft);border-top:1px solid var(--sand-line);border-bottom:1px solid var(--sand-line)}
 .sec.art + .sec.alt{border-top:0}
 .gallery{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(26px,3.2vw,44px) clamp(18px,2.6vw,36px);align-items:start}
@@ -290,7 +290,7 @@ dialog.req::backdrop{background:rgba(17,24,39,.5);-webkit-backdrop-filter:blur(3
 }
 @media (max-width:940px){
   .hero-art{position:relative;inset:auto;transform:none;margin:14px var(--pad) 0;height:clamp(210px,54vw,420px);border-radius:20px}
-  .hero-art img{object-position:60% 40%}
+  .hero-art img{object-position:50% 45%}
   .hero-in{min-height:0;padding-top:26px;padding-bottom:56px}
   .hero-in > *,.hero .lead{max-width:640px}
   .practical{grid-template-columns:1fr}

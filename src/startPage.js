@@ -68,7 +68,7 @@ export function renderStartPage(html, texts, lang, baseUrl, { address: addressOf
     `<link rel="alternate" hreflang="x-default" href="${esc(home ?? base + "/")}">`,
     `<meta property="og:url" content="${esc(address(lang))}">`,
     `<meta property="og:locale" content="${LOCALE[lang] || LOCALE.en}">`,
-    `<meta property="og:image" content="${esc(base)}/img/levanto/share.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">`,
+    `<meta property="og:image" content="${esc(base)}/img/levanto/share.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">`,
     `<meta property="og:image:alt" content="${esc(t("hero_alt"))}">`,
     `<meta name="twitter:card" content="summary_large_image">`,
   ].join("\n");
