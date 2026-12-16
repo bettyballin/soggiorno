@@ -21,14 +21,14 @@ for (const ext of ["", "-wal", "-shm"]) fs.rmSync(process.env.DB_PATH + ext, { f
 const { db } = await import("../src/db.js");
 const { cfg, mocks } = await import("../src/config.js");
 const L = await import("../src/listing.js");
-const { LEVANTO_APARTMENTS, LEVANTO_TAX } = await import("../src/levantoDemo.js");
-const { seedLevanto, seedIfEmpty, updateLevantoSamples } = await import("../src/seed.js");
+const { LEVANTO_APARTMENTS, LEVANTO_TAX, OLD_SAMPLE_CIN, FIRST_SET } = await import("../src/levantoDemo.js");
+const { seedLevanto, seedIfEmpty, updateLevantoSamples, addLevantoBooking, addLevantoPlaces } = await import("../src/seed.js");
 const { purgeEnquiries, purgeOutbox, ENQUIRY_RETENTION_DAYS, OUTBOX_RETENTION_DAYS, reportLimitHours, openDeadlines, clockTime, zonedTime } = await import("../src/jobs/scheduler.js");
 const { rulesOf } = await import("../src/tax.js");
 const { default: site, perVisitor, DAILY_CAP, DAILY_PER_VISITOR } = await import("../src/routes/public.js");
 const { default: owner } = await import("../src/routes/owner.js");
 const { default: auth } = await import("../src/routes/auth.js");
-const { pageLang, renderStartPage, startPage } = await import("../src/startPage.js");
+const { PAGES, pageLang, renderStartPage, startPage, sitePage } = await import("../src/startPage.js");
 
 const day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
 const today = new Intl.DateTimeFormat("sv-SE", { timeZone: cfg.tz }).format(new Date());
@@ -52,6 +52,30 @@ test("cleanListing keeps known fields, drops the rest and clamps numbers", () =>
   assert.equal(L.cleanListing({ desc: { en: "x".repeat(2000) } }).desc.en.length, L.DESC_MAX);
 });
 
+test("cleanListing keeps photos that are files of this site and the number of the booking page, never an address", () => {
+  const p1 = "/img/levanto/apts/napoleone-1.webp", p2 = "/img/levanto/apts/napoleone-2.webp";
+  const l = L.cleanListing({ sleeps: 2, booking_id: "52103290", photos: [{ src: p1, kind: "terrace" }, { src: p1, kind: "living" }, { src: "https://evil.example/x.jpg", kind: "living" }, "/photos/abc123.jpg", { src: p2, kind: "<b>" }, null, 7] });
+  assert.deepEqual(l, { sleeps: 2, photos: [{ src: p1, kind: "terrace" }, { src: "/photos/abc123.jpg" }, { src: p2 }], booking_id: 52103290 });
+  assert.equal(L.cleanListing({ photos: Array.from({ length: 40 }, (_, i) => `/photos/p${i}.jpg`) }).photos.length, L.PHOTOS_MAX);
+  assert.equal("photos" in L.cleanListing({ photos: ["//evil.example/x.png", "javascript:alert(1)", "/photos/../../etc/passwd"] }), false);
+  // a path is as long as a file name of this site, not as long as the request allows
+  assert.equal("photos" in L.cleanListing({ photos: ["/img/" + "a".repeat(200) + ".webp"] }), false);
+  assert.equal(L.cleanListing({ photos: ["/img/" + "a".repeat(140) + ".webp"] }).photos.length, 1);
+  for (const bad of ["https://evil.example/d/1", "52103290/../x", "52103290?x=1", "0", -5, 1.5, "", null, [52103290], "1".repeat(13)])
+    assert.equal("booking_id" in L.cleanListing({ booking_id: bad }), false, String(bad));
+  // what visitors get: the address, built here from the number, and the photos
+  const row = { id: 1, name: "Casa", listing: JSON.stringify(l), tax_rules: "{}" };
+  const pub = L.publicApartment(row);
+  assert.equal(pub.booking_url, "https://www.vacation-bookings.com/d/52103290"); assert.equal(pub.booking_url, L.BOOKING_SITE + 52103290);
+  assert.equal("booking_id" in pub, false); assert.deepEqual(pub.photos, l.photos);
+  assert.equal("booking_url" in L.publicApartment({ ...row, listing: "{}" }), false);
+  // the dashboard's form knows neither: a save from there leaves them as they are, unless it names them
+  assert.deepEqual(L.mergeListing(JSON.stringify({ sleeps: 4 }), JSON.stringify(l)), { sleeps: 4, photos: l.photos, booking_id: 52103290 });
+  assert.deepEqual(L.mergeListing({ sleeps: 4, photos: [], booking_id: null }, l), { sleeps: 4 });
+  assert.deepEqual(L.mergeListing({ sleeps: 4 }, "{broken"), { sleeps: 4 });
+  assert.equal(L.mergeListing("{broken", l), null);
+});
+
 test("publicApartment gives out nothing private", () => {
   const row = {
     id: 7, owner_id: 3, owner_email: "host@example.test", type: "ST", name: "Casa Prova", city: "Levanto", address: "Via Segreta 12",
@@ -60,7 +84,7 @@ test("publicApartment gives out nothing private", () => {
     listed: 1, listing: JSON.stringify({ area: "centre", sleeps: 4, features: ["wifi"], desc: { en: "Nice." }, secret: "no" }),
   };
   const p = L.publicApartment(row);
-  const allowed = ["id", "name", "photo", "checkin", "checkout", "cin", "cir", "area", "sleeps", "bedrooms", "bathrooms", "sqm", "beach_min", "station_min", "price_from", "features", "desc", "tax", "sample"];
+  const allowed = ["id", "name", "photo", "checkin", "checkout", "cin", "cir", "area", "sleeps", "bedrooms", "bathrooms", "sqm", "beach_min", "station_min", "price_from", "features", "desc", "photos", "booking_url", "contact_url", "town", "min_nights", "tax", "sample"];
   for (const k of Object.keys(p)) assert.ok(allowed.includes(k), "unexpected public field " + k);
   const json = JSON.stringify(p);
   for (const secret of ["Via Segreta", "4711", "calendar.example", "host@example.test", "owner"]) assert.ok(!json.includes(secret), secret + " leaked");
@@ -70,7 +94,7 @@ test("publicApartment gives out nothing private", () => {
   assert.equal(L.publicApartment({ ...row, sample: 1 }).sample, true);
   for (const bad of ["https://evil.example/x.png", "//evil.example/x.png", "/photos/../../etc/passwd", "javascript:alert(1)", "/uploads/x.jpg", 5])
     assert.equal(L.publicApartment({ ...row, photo: bad }).photo, null, String(bad));
-  assert.equal(L.publicApartment({ ...row, photo: "/img/levanto/apts/napoleone.webp" }).photo, "/img/levanto/apts/napoleone.webp");
+  assert.equal(L.publicApartment({ ...row, photo: "/img/levanto/apts/napoleone-1.webp" }).photo, "/img/levanto/apts/napoleone-1.webp");
   // whatever the row holds, what the visitors download is bounded
   const wild = L.publicApartment({ ...row, name: "N".repeat(300), checkin: "15:00 <b>", cin: "C".repeat(90),
     tax_rules: JSON.stringify({ rate: 1e9, exempt_under_age: "x", max_nights: -3, seasons: [{ from: "06-01", to: "09-30", rate: 2 }, { from: "<script>", to: "x", rate: 9 }, null, "s"] }) });
@@ -80,14 +104,43 @@ test("publicApartment gives out nothing private", () => {
   for (const broken of ["null", "[1]", '"text"', "{oops", "7"]) assert.equal(L.publicApartment({ ...row, tax_rules: broken }).tax.rate, 1.5, broken);
 });
 
-test("an apartment is shown only when it is short-term, in Levanto and has a CIN", () => {
+test("an apartment is shown only when it is short-term, in Levanto or the town next door, and has a CIN", () => {
   const a = { type: "ST", city: "Levanto", cin: "IT011017C2ABCDEFGH" };
   assert.equal(L.notShownBecause(a), null);
   assert.equal(L.notShownBecause({ ...a, city: " LEVANTO " }), null);
   assert.equal(L.notShownBecause({ ...a, type: "LT" }), "type");
-  assert.equal(L.notShownBecause({ ...a, city: "Bonassola" }), "town");
+  assert.equal(L.notShownBecause({ ...a, city: " bonassola " }), null, "the town next door");
+  for (const city of ["Monterosso", "Bonassola Levanto", "", null]) assert.equal(L.notShownBecause({ ...a, city }), "town", String(city));
+  assert.equal(L.townOf(" LEVANTO "), "Levanto"); assert.equal(L.townOf("bonassola"), "Bonassola"); assert.equal(L.townOf("La Spezia"), null);
   for (const cin of ["", "   ", null, undefined, "\n"]) assert.equal(L.notShownBecause({ ...a, cin }), "cin", JSON.stringify(cin));
+  // a place let only for 30 nights or more may be shown without a CIN; a shorter minimum changes nothing
+  assert.equal(L.notShownBecause({ ...a, cin: "", listing: JSON.stringify({ min_nights: L.LONG_STAY }) }), null);
+  assert.equal(L.notShownBecause({ ...a, cin: "", listing: { min_nights: L.LONG_STAY - 1 } }), "cin");
+  assert.equal(L.notShownBecause({ ...a, cin: "", listing: "{broken" }), "cin");
+  assert.equal(L.longStay({ listing: { min_nights: 45 } }), true); assert.equal(L.longStay({}), false);
   for (const why of ["type", "host", "town", "cin"]) assert.ok(L.NOT_SHOWN_TEXT[why].length > 20);
+  assert.match(L.NOT_SHOWN_TEXT.town, /Levanto or Bonassola/);
+});
+
+test("the town next door, the shortest stay and the hosts' contact page reach the page only where they apply", () => {
+  const row = { id: 9, type: "ST", name: "Flat", city: "bonassola", cin: "", listing: JSON.stringify({ bedrooms: 2, min_nights: 30, contact: true, features: ["pool", "terrace"] }) };
+  const p = L.publicApartment({ ...row, sample: 1 });
+  assert.equal(p.town, "Bonassola"); assert.equal(p.min_nights, 30); assert.equal(p.contact_url, L.HOSTS_CONTACT); assert.deepEqual(p.features, ["pool", "terrace"]);
+  assert.equal("contact" in p, false, "the switch itself is not sent"); assert.equal("booking_url" in p, false);
+  assert.deepEqual(p.tax, { rate: 0, seasons: [], exempt_under_age: 0, max_nights: 0 }, "Levanto's tax rule is not Bonassola's");
+  assert.equal(L.publicApartment({ ...row, tax_rules: JSON.stringify({ rate: 2 }) }).tax.rate, 2, "the host's own rule is shown");
+  // only the samples lead to these hosts' contact page: another host's flat does not
+  assert.equal("contact_url" in L.publicApartment(row), false);
+  // a booking page comes first; Levanto itself is not named as a town
+  const both = L.publicApartment({ ...row, city: "Levanto", sample: 1, listing: JSON.stringify({ booking_id: 5, contact: true }) });
+  assert.equal(both.booking_url, "https://www.vacation-bookings.com/d/5"); assert.equal("contact_url" in both, false); assert.equal("town" in both, false);
+  assert.equal(both.tax.rate, 1.5, "in Levanto the town's rule holds where the host stored none");
+  // the fields are bounded like the others, and a dashboard save that does not name them keeps them
+  assert.deepEqual(L.cleanListing({ min_nights: 9999, contact: "yes" }), { min_nights: 365 });
+  assert.deepEqual(L.cleanListing({ min_nights: 1, contact: true }), { contact: true });
+  assert.deepEqual(L.mergeListing({ sleeps: 4 }, { min_nights: 30, contact: true, sleeps: 2 }), { sleeps: 4, min_nights: 30, contact: true });
+  assert.deepEqual(L.mergeListing({ sleeps: 4, contact: false, min_nights: null }, { min_nights: 30, contact: true }), { sleeps: 4 });
+  assert.ok(L.FEATURES.includes("pool") && L.PHOTO_KINDS.includes("pool"));
 });
 
 test("the operator can name the host accounts that may appear (LISTING_HOSTS)", () => {
@@ -139,6 +192,16 @@ test("validateEnquiry names the field that is wrong, in a fixed order", () => {
   // arrival today is allowed, the longest stay too
   assert.equal(err({ from_date: today, to_date: day(L.MAX_NIGHTS - 1) }), undefined);
   assert.equal(err({ to_date: day(30 + L.MAX_NIGHTS) }), undefined, "exactly the longest stay");
+  // a place let by the month: nothing shorter than its hosts accept, and up to a year
+  const monthly = { listing: JSON.stringify({ min_nights: 30 }) };
+  assert.equal(err({ to_date: day(30 + 29) }, monthly), "too_short");
+  assert.equal(err({ to_date: day(30 + 30) }, monthly), undefined, "exactly the shortest stay");
+  assert.equal(err({ to_date: day(30 + 365) }, monthly), undefined);
+  assert.equal(err({ to_date: day(30 + 366) }, monthly), "too_long");
+  const weekly = { listing: JSON.stringify({ min_nights: 7 }) };
+  assert.equal(err({ to_date: day(30 + 6) }, weekly), "too_short");
+  assert.equal(err({ to_date: day(30 + L.MAX_NIGHTS) }, weekly), undefined);
+  assert.equal(err({ to_date: day(30 + L.MAX_NIGHTS + 1) }, weekly), "too_long", "a shorter minimum does not lift the limit");
   const ok = L.validateEnquiry({ ...good, lang: "xx", name: "  Anna\nKeller  " }, apt, today);
   assert.equal(ok.ok, true);
   assert.deepEqual(ok.value, { name: "Anna Keller", email: "anna@example.com", phone: "+49 170 000", message: "Hallo\nzweite Zeile", from_date: good.from_date, to_date: good.to_date, pax: 2, lang: "en" });
@@ -197,23 +260,58 @@ const call = async (method, path, body, { ip, as } = {}) => {
 const request = (patch = {}) => ({ apartment_id: realId, name: "Greta Sommer", email: "greta@example.org", phone: "", from_date: day(40), to_date: day(45), pax: 2, message: "Is there a cot?", lang: "de", consent: true, website: "", ...patch });
 const stored = () => db.prepare("SELECT * FROM enquiries WHERE apartment_id=? ORDER BY id").all(realId);
 
-test("sample data: six Levanto apartments with the town's tourist-tax rule", () => {
-  assert.equal(seeded, 6); assert.equal(LEVANTO_APARTMENTS.length, 6);
+test("sample data: the hosts' six apartments, two villas and their flat in Bonassola, with photos, codes and booking pages", () => {
+  assert.equal(seeded, 9); assert.equal(LEVANTO_APARTMENTS.length, 9); assert.equal(FIRST_SET, 6);
   assert.deepEqual(LEVANTO_TAX, { rate: 1.5, exempt_under_age: 14, max_nights: 3, seasons: [] });
-  const names = new Set();
+  const names = new Set(), files = new Set();
+  // the flat in Bonassola is let by the month and asked for on the hosts' contact page: one photo, no code, no booking page
+  const monthly = LEVANTO_APARTMENTS.filter(a => a.listing.contact), holiday = LEVANTO_APARTMENTS.filter(a => !a.listing.contact);
+  assert.deepEqual(monthly.map(a => a.name), ["Bonassola"]); assert.equal(holiday.length, 8);
   for (const a of LEVANTO_APARTMENTS) {
     names.add(a.name);
     assert.deepEqual(L.cleanListing(a.listing), a.listing, a.name + ": listing loses something when cleaned");
     assert.deepEqual(Object.keys(a.listing.desc).sort(), [...L.LANGS].sort(), a.name + ": description in every language");
     for (const l of L.LANGS) assert.ok(a.listing.desc[l].length <= L.DESC_MAX && a.listing.desc[l].length > 80, `${a.name}/${l}: description length`);
-    assert.ok(fs.existsSync("public" + a.photo), a.name + ": picture " + a.photo);
-    assert.match(a.cin, /DEMO/, a.name + ": the CIN must be recognisable as a placeholder");
     assert.match(a.address, /example/i, a.name + ": the address must be recognisable as an example");
+    assert.equal(a.listing.photos[0].src, a.photo, a.name + ": the cover is the first photo");
+    // light enough for a phone, and each photo says what it shows
+    for (const ph of a.listing.photos) {
+      assert.ok(fs.existsSync("public" + ph.src), ph.src + " is missing");
+      assert.ok(fs.statSync("public" + ph.src).size <= 300 * 1024, ph.src + " is larger than 300 KB");
+      assert.ok(L.PHOTO_KINDS.includes(ph.kind), ph.src + ": " + ph.kind);
+      assert.ok(!files.has(ph.src), ph.src + " is used twice"); files.add(ph.src);
+    }
+    assert.equal(L.notShownBecause({ type: "ST", city: a.city || L.TOWN, cin: a.cin, listing: a.listing }), null, a.name + " may be shown");
   }
-  assert.equal(names.size, 6);
+  for (const a of holiday) {
+    // the codes are the ones on the hosts' booking pages: the national CIN and Liguria's CITRA, both for Levanto (011017)
+    assert.match(a.cin, /^IT011017C2[A-Z0-9]{8}$/, a.name + ": CIN");
+    assert.match(a.cir, /^011017-LT-\d{4}$/, a.name + ": CITRA");
+    assert.ok(Number.isInteger(a.listing.booking_id) && a.listing.booking_id > 0, a.name + ": the number of its booking page");
+    assert.equal(a.listing.photos.length, 8, a.name); assert.ok(a.listing.sleeps > 0 && a.listing.price_from > 0, a.name);
+    assert.equal(a.city, undefined, a.name + " is in Levanto"); assert.notEqual(a.tax, false);
+  }
+  for (const a of monthly) {
+    assert.equal(a.city, "Bonassola"); assert.equal(a.cin, ""); assert.equal(a.cir, ""); assert.equal(a.tax, false);
+    assert.equal(a.listing.min_nights, 30); assert.equal("booking_id" in a.listing, false); assert.equal(a.listing.photos.length, 1);
+    for (const k of ["sleeps", "sqm", "price_from"]) assert.equal(k in a.listing, false, k + ": the hosts' page does not say");
+  }
+  // only the two villas have a pool, and each shows it first
+  const pools = LEVANTO_APARTMENTS.filter(a => a.listing.features.includes("pool"));
+  assert.deepEqual(pools.map(a => a.name), ["Villa Mesco", "Villa Nespolo"]);
+  for (const a of pools) assert.equal(a.listing.photos[0].kind, "pool", a.name);
+  assert.equal(names.size, 9);
+  for (const k of ["cin", "cir"]) assert.equal(new Set(holiday.map(a => a[k])).size, 8, k + ": one each");
+  assert.equal(new Set(holiday.map(a => a.listing.booking_id)).size, 8, "a booking page each");
+  assert.equal(files.size, 65);
+  assert.deepEqual(fs.readdirSync("public/img/levanto/apts").sort(), [...files].map(f => path.basename(f)).sort(), "the folder holds these photos and no others");
   const rows = db.prepare("SELECT * FROM apartments WHERE owner_id=?").all(demoId);
-  assert.equal(rows.length, 6);
-  for (const r of rows) { assert.equal(r.listed, 1); assert.equal(r.city, L.TOWN); assert.deepEqual(JSON.parse(r.tax_rules), LEVANTO_TAX); }
+  assert.equal(rows.length, 9);
+  for (const r of rows) {
+    assert.equal(r.listed, 1);
+    if (r.name === "Bonassola") { assert.equal(r.city, "Bonassola"); assert.equal(r.tax_rules, null); assert.equal(r.tax_per_night, 0); }
+    else { assert.equal(r.city, L.TOWN); assert.deepEqual(JSON.parse(r.tax_rules), LEVANTO_TAX); }
+  }
   assert.equal(db.prepare("SELECT COUNT(*) c FROM enquiries e JOIN apartments a ON a.id=e.apartment_id WHERE a.owner_id=? AND e.status='new'").get(demoId).c, 1);
 });
 
@@ -224,22 +322,32 @@ test("GET /api/public/apartments lists what hosts switched on: in Levanto, short
   const ids = r.body.apartments.map(a => a.id);
   assert.ok(ids.includes(realId) && ids.includes(otherApt));
   for (const id of [hiddenId, elsewhereId, longTermId, noCinId]) assert.ok(!ids.includes(id), "apartment " + id + " must not be public");
-  assert.equal(r.body.apartments.length, 8);
-  assert.equal(r.body.apartments.filter(a => a.sample).length, 6, "the demo account's apartments are marked as examples");
+  assert.equal(r.body.apartments.length, 11);
+  assert.equal(r.body.apartments.filter(a => a.sample).length, 9, "the demo account's apartments are marked as examples");
   const real = r.body.apartments.find(a => a.id === realId);
   assert.equal("sample" in real, false); assert.equal(real.sleeps, 3); assert.equal(real.desc.en, "A real flat.");
   const json = JSON.stringify(r.body);
   for (const secret of ["Via Segreta", "4711", "example address", "host@example.test", "access_notes", "owner_id", "Wi-Fi code"]) assert.ok(!json.includes(secret), secret + " leaked");
   const sample = r.body.apartments.find(a => a.sample);
   assert.deepEqual(sample.tax, { rate: 1.5, seasons: [], exempt_under_age: 14, max_nights: 3 });
-  assert.ok(r.body.apartments.every(a => a.cin), "every apartment on the page states its CIN");
+  // the hosts' apartments and villas come with their photos and the address of their booking page; an apartment without has neither
+  const monthly = r.body.apartments.filter(a => a.min_nights >= L.LONG_STAY);
+  for (const a of r.body.apartments.filter(a => a.sample && !monthly.includes(a))) {
+    assert.match(a.booking_url, /^https:\/\/www\.vacation-bookings\.com\/d\/\d+$/, a.name); assert.equal("booking_id" in a, false);
+    assert.equal(a.photos.length, 8, a.name); assert.equal(a.photos[0].src, a.photo); assert.equal("town" in a, false, a.name);
+  }
+  assert.equal("booking_url" in real, false); assert.equal("photos" in real, false);
+  // the flat let by the month: its town, the shortest stay and the hosts' contact page, no tax of Levanto's
+  assert.deepEqual(monthly.map(a => [a.name, a.town, a.min_nights, a.contact_url, a.tax.rate, a.photos.length]), [["Bonassola", "Bonassola", 30, L.HOSTS_CONTACT, 0, 1]]);
+  for (const k of ["booking_url", "contact", "cin", "cir", "sleeps", "price_from"]) assert.equal(k in monthly[0] && !!monthly[0][k], false, k);
+  assert.ok(r.body.apartments.every(a => a.cin || monthly.includes(a)), "every holiday rental on the page states its CIN");
 });
 
 test("one stored value that cannot be read never hides the list", async () => {
   db.prepare("UPDATE apartments SET tax_rules='null', listing='{not json' WHERE id=?").run(otherApt);
   try {
     const r = await call("GET", "/api/public/apartments");
-    assert.equal(r.status, 200); assert.equal(r.body.apartments.length, 8);
+    assert.equal(r.status, 200); assert.equal(r.body.apartments.length, 11);
     const a = r.body.apartments.find(x => x.id === otherApt);
     assert.equal(a.tax.rate, 1.5); assert.equal("sleeps" in a, false); assert.equal(a.name, "Casa Altrui");
     // the dashboard of that host still opens too
@@ -467,6 +575,21 @@ test("dashboard: the box can be ticked only for an apartment that can be shown, 
   const made = await post({ listed: 1, cin: "IT011017C2TESTNUOV1" });
   assert.equal(made.status, 200); assert.deepEqual(JSON.parse(row(made.body.id).tax_rules), LEVANTO_TAX);
   db.prepare("DELETE FROM apartments WHERE id=?").run(made.body.id);
+  // the town next door: shown under its own name and without Levanto's tax rule; moved to Levanto, it starts with the town's
+  const nextDoor = await post({ name: "Casa Accanto", city: "Bonassola", cin: "IT011005C2TESTACCA1", listed: 1 });
+  assert.equal(nextDoor.status, 200); assert.equal(row(nextDoor.body.id).tax_rules, null, "Levanto's rule is not Bonassola's");
+  const onPage = id => call("GET", "/api/public/apartments").then(r => r.body.apartments.find(a => a.id === id));
+  assert.equal((await onPage(nextDoor.body.id)).town, "Bonassola"); assert.equal((await onPage(nextDoor.body.id)).tax.rate, 0);
+  assert.equal((await put({ city: "Levanto" }, nextDoor.body.id)).status, 200); assert.deepEqual(JSON.parse(row(nextDoor.body.id).tax_rules), LEVANTO_TAX);
+  db.prepare("DELETE FROM apartments WHERE id=?").run(nextDoor.body.id);
+  // let only for 30 nights or more: no CIN needed, and a save that does not name the shortest stay keeps it, and the place on the page
+  assert.equal((await post({ name: "Casa al Mese", listed: 1, listing: JSON.stringify({ min_nights: L.LONG_STAY - 1 }) })).body.error, L.NOT_SHOWN_TEXT.cin);
+  const byMonth = await post({ name: "Casa al Mese", listed: 1, listing: JSON.stringify({ min_nights: L.LONG_STAY }) });
+  assert.equal(byMonth.status, 200);
+  assert.equal((await put({ city: "Bonassola", listing: JSON.stringify({ sleeps: 2 }) }, byMonth.body.id)).status, 200);
+  assert.deepEqual(JSON.parse(row(byMonth.body.id).listing), { sleeps: 2, min_nights: L.LONG_STAY }); assert.equal((await onPage(byMonth.body.id)).min_nights, L.LONG_STAY);
+  assert.equal((await put({ city: "Levanto", listing: JSON.stringify({ sleeps: 2, min_nights: null }) }, byMonth.body.id)).body.error, L.NOT_SHOWN_TEXT.cin, "without the shortest stay it needs a CIN again");
+  db.prepare("DELETE FROM apartments WHERE id=?").run(byMonth.body.id);
   // the operator named the accounts that may appear: the others leave the page, cannot tick the box and are told why
   const names = async () => (await call("GET", "/api/public/apartments")).body.apartments.map(a => a.name);
   assert.ok((await names()).includes("Casa Vera") && (await names()).includes("Casa Altrui"));
@@ -486,6 +609,20 @@ test("dashboard: the box can be ticked only for an apartment that can be shown, 
     db.prepare("UPDATE apartments SET access_notes=? WHERE id=?").run(row.access_notes, realId);
   } finally { cfg.listingHosts = []; }
   assert.ok((await names()).includes("Casa Vera"));
+});
+
+test("dashboard: a save keeps the photos and the booking page, which its form does not know", async () => {
+  const get = () => JSON.parse(db.prepare("SELECT listing FROM apartments WHERE id=?").get(hiddenId).listing);
+  const put = listing => call("PUT", `/api/owner/apartments/${hiddenId}`, { listing: JSON.stringify(listing) }, { as: hostId });
+  const before = db.prepare("SELECT listing FROM apartments WHERE id=?").get(hiddenId).listing;
+  const photos = [{ src: "/img/levanto/apts/napoleone-1.webp", kind: "terrace" }, { src: "/photos/abc123.jpg" }];
+  db.prepare("UPDATE apartments SET listing=? WHERE id=?").run(JSON.stringify({ sleeps: 2, photos, booking_id: 52103290 }), hiddenId);
+  try {
+    assert.equal((await put({ sleeps: 5, area: "centre" })).status, 200);
+    assert.deepEqual(get(), { area: "centre", sleeps: 5, photos, booking_id: 52103290 });
+    assert.equal((await put({ sleeps: 5, photos: [], booking_id: null })).status, 200);
+    assert.deepEqual(get(), { sleeps: 5 });
+  } finally { db.prepare("UPDATE apartments SET listing=? WHERE id=?").run(before, hiddenId); }
 });
 
 test("old booking requests and old mail copies are deleted after their retention periods", () => {
@@ -541,8 +678,8 @@ test("a database that already has the demo account gets the sample apartments on
   const count = () => db.prepare("SELECT COUNT(*) c FROM apartments WHERE owner_id=?").get(demoId).c;
   db.prepare("DELETE FROM apartments WHERE owner_id=?").run(demoId); // as if the database were older than the Levanto page
   assert.equal(db.prepare("SELECT 1 FROM meta WHERE key='levanto-demo'").get(), undefined);
-  seedIfEmpty(); assert.equal(count(), 6);
-  seedIfEmpty(); assert.equal(count(), 6, "not added a second time");
+  seedIfEmpty(); assert.equal(count(), 9);
+  seedIfEmpty(); assert.equal(count(), 9, "not added a second time");
   db.prepare("DELETE FROM apartments WHERE owner_id=?").run(demoId);
   seedIfEmpty(); assert.equal(count(), 0, "samples the host deleted stay deleted");
   assert.equal(db.prepare("SELECT COUNT(*) c FROM apartments WHERE owner_id=?").get(hostId).c, 5, "other hosts are left alone");
@@ -552,20 +689,22 @@ test("the five invented samples of earlier versions become the hosts' apartments
   const rows = () => db.prepare("SELECT id, name, photo, cin, listing FROM apartments WHERE owner_id=? ORDER BY id").all(demoId);
   const old = ["Il Poggiolo", "Persiane Verdi", "Casa Gattafin", "Le Fasce", "Onda Lunga"];
   const O = db.prepare("INSERT INTO apartments (owner_id,type,name,city,cin,listed,listing,photo) VALUES (?,'ST',?,'Levanto',?,1,'{}','/img/levanto/apt-old.svg')");
-  db.prepare("DELETE FROM meta WHERE key='levanto-demo-2'").run(); // a database of 0.4.4: the first samples, not the second
+  db.prepare("DELETE FROM meta WHERE key IN ('levanto-demo-2','levanto-demo-3','levanto-demo-4')").run(); // a database of 0.4.4: the first samples and their marker only
   const ids = old.map((n, i) => Number(O.run(demoId, n, `IT011017C2DEMO000${i + 1}`).lastInsertRowid));
   db.prepare("UPDATE apartments SET name='Casa di Anna' WHERE id=?").run(ids[1]); // renamed by the host
   db.prepare("DELETE FROM apartments WHERE id=?").run(ids[4]); // deleted by the host
   try {
-    seedIfEmpty();
+    updateLevantoSamples(); // on its own: the markers checked below are this step's, not those of the later steps
     const after = rows();
-    assert.deepEqual(after.map(r => r.name), ["Napoleone", "Casa di Anna", "Cicerone", "Luigi XIV", "Churchill"].sort((a, b) => after.find(r => r.name === a).id - after.find(r => r.name === b).id));
+    assert.deepEqual(after.map(r => r.name), ["Napoleone", "Casa di Anna", "Cicerone", "Luigi XIV", "Churchill", "Villa Mesco", "Villa Nespolo", "Bonassola"].sort((a, b) => after.find(r => r.name === a).id - after.find(r => r.name === b).id));
     const byName = Object.fromEntries(after.map(r => [r.name, r]));
     assert.equal(byName.Napoleone.id, ids[0], "changed in place: its bookings and requests stay");
     assert.equal(byName["Luigi XIV"].id, ids[2]); assert.equal(byName.Cicerone.id, ids[3]);
     assert.equal(byName["Casa di Anna"].photo, "/img/levanto/apt-old.svg", "what the host renamed is left alone");
     assert.ok(!after.some(r => r.name === "Charlot"), "the sample the host deleted stays deleted");
-    assert.equal(byName.Churchill.cin, "IT011017C2DEMO0006", "the sixth is added");
+    assert.equal(byName.Churchill.cin, LEVANTO_APARTMENTS[5].cin, "the sixth is added, and the later places with it");
+    assert.equal(db.prepare("SELECT city FROM apartments WHERE id=?").get(byName.Bonassola.id).city, "Bonassola");
+    for (const k of ["levanto-demo-3", "levanto-demo-4"]) assert.ok(db.prepare("SELECT 1 FROM meta WHERE key=?").get(k), k + ": the later steps have nothing to add");
     assert.deepEqual(JSON.parse(byName.Napoleone.listing), L.cleanListing(LEVANTO_APARTMENTS[0].listing));
     assert.ok(db.prepare("SELECT 1 FROM meta WHERE key='levanto-demo-2'").get());
     updateLevantoSamples(); seedIfEmpty();
@@ -573,9 +712,78 @@ test("the five invented samples of earlier versions become the hosts' apartments
   } finally { db.prepare("DELETE FROM apartments WHERE owner_id=?").run(demoId); }
 });
 
-/* ---------- the page and its texts ---------- */
+test("the hosts' apartments as the version before had them get their photos, codes and booking pages once, then the villas and the flat", () => {
+  const rows = () => db.prepare("SELECT id, name, city, photo, cin, cir, listing FROM apartments WHERE owner_id=? ORDER BY id").all(demoId);
+  const first = LEVANTO_APARTMENTS.slice(0, FIRST_SET), later = LEVANTO_APARTMENTS.slice(FIRST_SET), renamed = first.findIndex(a => a.name === "Charlot");
+  const names = later.map(a => a.name);
+  assert.deepEqual(names, ["Villa Mesco", "Villa Nespolo", "Bonassola"]);
+  db.prepare("DELETE FROM apartments WHERE owner_id=?").run(demoId);
+  seedLevanto(demoId);
+  // as that version left them: six apartments with placeholder codes and one cover picture each, no photos and no booking page
+  for (const n of names) db.prepare("DELETE FROM apartments WHERE owner_id=? AND name=?").run(demoId, n);
+  first.forEach((a, i) => {
+    const { photos, booking_id, ...old } = a.listing;
+    db.prepare("UPDATE apartments SET cin=?, cir='', photo=?, listing=? WHERE owner_id=? AND name=?").run(OLD_SAMPLE_CIN(i), a.photo.replace("-1.webp", ".webp"), JSON.stringify(old), demoId, a.name);
+  });
+  db.prepare("UPDATE apartments SET name='Casa di Anna' WHERE owner_id=? AND name='Charlot'").run(demoId); // renamed by the host
+  db.prepare("DELETE FROM meta WHERE key IN ('levanto-demo-3','levanto-demo-4')").run();
+  try {
+    seedIfEmpty(); // the start of the server: of the one-time steps only these two are still open
+    const byName = Object.fromEntries(rows().map(r => [r.name, r]));
+    for (const a of first.filter((_, i) => i !== renamed)) {
+      const r = byName[a.name];
+      assert.equal(r.cin, a.cin, a.name); assert.equal(r.cir, a.cir, a.name); assert.equal(r.photo, a.photo, a.name);
+      assert.deepEqual(JSON.parse(r.listing), L.cleanListing(a.listing), a.name);
+    }
+    const kept = byName["Casa di Anna"];
+    assert.equal(kept.cin, OLD_SAMPLE_CIN(renamed), "what the host renamed keeps its details");
+    assert.equal("photos" in JSON.parse(kept.listing), false);
+    assert.equal(kept.photo, first[renamed].photo, "but its picture follows the file, which has a new name");
+    for (const a of later) {
+      const r = byName[a.name];
+      assert.ok(r, a.name + " is added"); assert.equal(r.cin, a.cin); assert.equal(r.city, a.city || L.TOWN);
+      assert.deepEqual(JSON.parse(r.listing), L.cleanListing(a.listing), a.name);
+    }
+    for (const k of ["levanto-demo-3", "levanto-demo-4"]) assert.ok(db.prepare("SELECT 1 FROM meta WHERE key=?").get(k), k);
+    // only once: a placeholder put back is not replaced again, and a villa the host deleted stays deleted
+    db.prepare("UPDATE apartments SET cin=? WHERE id=?").run(OLD_SAMPLE_CIN(0), byName.Napoleone.id);
+    db.prepare("DELETE FROM apartments WHERE id=?").run(byName["Villa Mesco"].id);
+    addLevantoBooking(); addLevantoPlaces(); seedIfEmpty();
+    assert.equal(rows().find(r => r.name === "Napoleone").cin, OLD_SAMPLE_CIN(0), "only once");
+    assert.ok(!rows().some(r => r.name === "Villa Mesco"), "only once");
+  } finally { db.prepare("DELETE FROM apartments WHERE owner_id=?").run(demoId); }
+});
+
+test("the villas and the flat are added only beside the hosts' apartments, and never twice", () => {
+  const count = name => db.prepare("SELECT COUNT(*) c FROM apartments WHERE owner_id=? AND name=?").get(demoId, name).c;
+  const total = () => db.prepare("SELECT COUNT(*) c FROM apartments WHERE owner_id=?").get(demoId).c;
+  const reset = () => { db.prepare("DELETE FROM apartments WHERE owner_id=?").run(demoId); db.prepare("DELETE FROM meta WHERE key='levanto-demo-4'").run(); };
+  const sample = (a, name = a.name, cin = a.cin) => db.prepare("INSERT INTO apartments (owner_id,type,name,city,cin,listed,listing) VALUES (?,'ST',?,'Levanto',?,1,'{}')").run(demoId, name, cin);
+  const [napoleone] = LEVANTO_APARTMENTS;
+  try {
+    // the host removed the six, or made them their own: nothing is added
+    reset(); addLevantoPlaces(); assert.equal(total(), 0);
+    reset(); sample(napoleone, "Casa mia"); sample(napoleone, napoleone.name, "IT011017C2OWNCODE1"); addLevantoPlaces(); assert.equal(total(), 2);
+    assert.ok(db.prepare("SELECT 1 FROM meta WHERE key='levanto-demo-4'").get(), "and it is not tried again");
+    // one of the six is still the sample: the three come, except one whose name is taken
+    reset(); sample(napoleone); sample(napoleone, "Villa Nespolo", "IT011017C2OWNCODE2"); addLevantoPlaces();
+    assert.equal(total(), 4); assert.equal(count("Villa Mesco"), 1); assert.equal(count("Bonassola"), 1); assert.equal(count("Villa Nespolo"), 1);
+    assert.equal(db.prepare("SELECT cin FROM apartments WHERE owner_id=? AND name='Villa Nespolo'").get(demoId).cin, "IT011017C2OWNCODE2", "the host's own stays as it is");
+    // before the earlier step has run, this one waits
+    reset(); sample(napoleone); const m3 = db.prepare("SELECT value FROM meta WHERE key='levanto-demo-3'").get();
+    db.prepare("DELETE FROM meta WHERE key='levanto-demo-3'").run();
+    try { addLevantoPlaces(); assert.equal(total(), 1); assert.equal(db.prepare("SELECT 1 FROM meta WHERE key='levanto-demo-4'").get(), undefined); }
+    finally { db.prepare("INSERT OR REPLACE INTO meta (key,value) VALUES ('levanto-demo-3',?)").run(m3.value); }
+  } finally {
+    db.prepare("DELETE FROM apartments WHERE owner_id=?").run(demoId);
+    db.prepare("INSERT OR REPLACE INTO meta (key,value) VALUES ('levanto-demo-4',?)").run(new Date().toISOString());
+  }
+});
+
+/* ---------- the pages and their texts ---------- */
 
 const html = fs.readFileSync("public/levanto.html", "utf8"), PAGE = html;
+const HOSTS = fs.readFileSync("public/levanto-hosts.html", "utf8"); // the page for hosts, linked from the footer of the start page
 const script = fs.readFileSync("public/levanto.js", "utf8");
 const box = {}; vm.runInNewContext(fs.readFileSync("public/levanto-i18n.js", "utf8"), box);
 const T = box.LEVANTO_I18N;
@@ -619,28 +827,34 @@ test("texts: figures are the same in every language", () => {
   // a century may be written out or in Roman numerals ("duecentesca", "XIIIe siècle")
   const worded = { r6_p: ["13"] };
   const figures = (s, k) => {
-    const list = plain(s).replace(/(\d)[., ](\d{3})(?!\d)/g, "$1$2").replace(/(\d),(\d)/g, "$1.$2").match(/\d+(?:\.\d+)?/g) || [];
+    const list = plain(s).replace(/\b6venti\b/g, "") /* the site's name is no figure */.replace(/(\d)[., ](\d{3})(?!\d)/g, "$1$2").replace(/(\d),(\d)/g, "$1.$2").match(/\d+(?:\.\d+)?/g) || [];
     for (const w of worded[k] || []) { const i = list.indexOf(w); if (i >= 0) list.splice(i, 1); }
     return list.map(Number).sort((a, b) => a - b).join(" ");
   };
   for (const k of Object.keys(T.en)) for (const l of ["it", "de", "fr"]) assert.equal(figures(T[l][k], k), figures(T.en[k], k), `${l}.${k}: figures differ from English`);
 });
 
-test("page: every text key exists, and the English written into the page is the English of the dictionary", () => {
-  const { out, problems } = fallbackTexts();
-  assert.deepEqual(problems, []);
-  assert.ok(out.size > 150);
-  for (const [k, text] of out) {
-    assert.ok(k in T.en, `the page uses "${k}", which the dictionary does not have`);
-    assert.equal(text, plain(T.en[k]), `"${k}": page text and dictionary differ`);
+test("pages: every text key exists, and the English written into each page is the English of the dictionary", () => {
+  for (const [name, page, least] of [["start", html, 120], ["hosts", HOSTS, 35]]) {
+    const { out, problems } = fallbackTexts(page);
+    assert.deepEqual(problems, [], name);
+    assert.ok(out.size > least, name + ": " + out.size + " texts");
+    for (const [k, text] of out) {
+      assert.ok(k in T.en, `the ${name} page uses "${k}", which the dictionary does not have`);
+      assert.equal(text, plain(T.en[k]), `"${k}": the text of the ${name} page and the dictionary differ`);
+    }
+    // the head carries the same English as the dictionary (search engines and link previews read it without the script)
+    const head = page.slice(0, page.indexOf("</head>")), P = PAGES[name];
+    const attr = re => plain(unescape((re.exec(head) || [])[1] || ""));
+    assert.equal(attr(/<title>([^<]*)<\/title>/), plain(T.en[P.title]), name);
+    assert.equal(attr(/<meta name="description" content="([^"]*)">/), plain(T.en[P.desc]), name);
+    assert.equal(attr(/<meta property="og:title" content="([^"]*)">/), plain(T.en[P.title]), name);
+    assert.equal(attr(/<meta property="og:description" content="([^"]*)">/), plain(T.en[P.desc]), name);
   }
-  // the head carries the same English as the dictionary (search engines and link previews read it without the script)
-  const head = html.slice(0, html.indexOf("</head>"));
-  const attr = re => plain(unescape((re.exec(head) || [])[1] || ""));
-  assert.equal(attr(/<title>([^<]*)<\/title>/), plain(T.en.title));
-  assert.equal(attr(/<meta name="description" content="([^"]*)">/), plain(T.en.meta_desc));
-  assert.equal(attr(/<meta property="og:title" content="([^"]*)">/), plain(T.en.title));
-  assert.equal(attr(/<meta property="og:description" content="([^"]*)">/), plain(T.en.meta_desc));
+  // the start page is for guests: what is for hosts is on their page, one link away in the footer
+  assert.ok(!/id="hosts"|data-i18n="h_|href="\/host"[^>]*class="btn/.test(html), "no host section and no host button on the start page");
+  assert.match(html, /<nav class="fcol"[^>]*>(?:(?!<\/nav>)[\s\S])*<a href="\/for-hosts" id="hostsLink" data-lang-link data-i18n="f_hosts">/, "the footer leads to the page for hosts");
+  assert.match(HOSTS, /<a class="back" href="\/" data-lang-link>/, "and that page leads back");
 });
 
 test("the server sends the page in the visitor's language", () => {
@@ -658,6 +872,7 @@ test("the server sends the page in the visitor's language", () => {
   assert.equal(pageLang("xx", "fr", "zz"), "fr");
   assert.equal(pageLang(undefined, undefined, "__proto__"), "en");
 
+  const tags = s => s.slice(s.indexOf("<body")).match(/<\/?[a-z0-9]+/g).join(" ");
   for (const lang of ["en", "it", "de", "fr"]) {
     const page = renderStartPage(html, T, lang, "https://example.test/");
     assert.ok(page.includes(`<html lang="${lang}"`));
@@ -682,8 +897,25 @@ test("the server sends the page in the visitor's language", () => {
     assert.deepEqual([...switcher.matchAll(/data-lang="(\w+)"[^>]*aria-current="true"/g)].map(m => m[1]), [lang]);
     assert.equal(page.split(`href="/legal/privacy-guest.html?lang=${lang}"`).length - 1, 2, "both links to the privacy notice carry the language");
     assert.ok(!page.includes('href="/legal/privacy-guest.html"'));
+    assert.ok(page.includes(`<a href="/for-hosts?lang=${lang}" id="hostsLink"`), "so does the link to the page for hosts");
+
+    // the page for hosts: its own title and addresses, and its links back to the start page in the same language
+    const hosts = renderStartPage(HOSTS, T, lang, "https://example.test/", { page: "hosts" });
+    assert.ok(hosts.includes(`<html lang="${lang}"`));
+    for (const [k, text] of fallbackTexts(hosts).out) assert.equal(text, plain(T[lang][k]), `${lang}.${k} is not the text the server wrote into the page for hosts`);
+    const hhead = hosts.slice(0, hosts.indexOf("</head>"));
+    assert.ok(hhead.includes(`<title>${T[lang].hp_title}</title>`) && hhead.includes(`<meta name="description" content="${T[lang].hp_desc}">`));
+    assert.ok(hhead.includes(`<link rel="canonical" href="https://example.test/for-hosts?lang=${lang}">`));
+    for (const l of ["en", "it", "de", "fr"]) {
+      assert.ok(hhead.includes(`<link rel="alternate" hreflang="${l}" href="https://example.test/for-hosts?lang=${l}">`));
+      assert.ok(hosts.includes(`<a href="/for-hosts?lang=${l}" data-lang="${l}" lang="${l}" hreflang="${l}"`), "language link " + l);
+    }
+    assert.ok(hhead.includes('<link rel="alternate" hreflang="x-default" href="https://example.test/for-hosts">'));
+    assert.deepEqual([...hosts.matchAll(/data-lang="(\w+)"[^>]*aria-current="true"/g)].map(m => m[1]), [lang]);
+    assert.ok(hosts.includes(`<a class="back" href="/?lang=${lang}" data-lang-link>`) && hosts.includes(`href="/?lang=${lang}#apartments" data-lang-link`));
+    assert.ok(!/<a\b[^>]*href="\/(?:#[^"]*)?"[^>]*data-lang-link/.test(hosts), "no link to the start page loses the language");
+    assert.equal(tags(hosts), tags(HOSTS));
     // everything after the head keeps its structure: same tags in the same order
-    const tags = s => s.slice(s.indexOf("<body")).match(/<\/?[a-z0-9]+/g).join(" ");
     assert.equal(tags(page), tags(html));
   }
   assert.ok(fs.existsSync("public/img/levanto/share.jpg"), "the picture for link previews");
@@ -695,17 +927,20 @@ test("the server sends the page in the visitor's language", () => {
   // an unknown language falls back to English, and the files on disk render too
   assert.ok(renderStartPage(html, T, "xx", "http://h").includes(`<title>${T.en.title}</title>`));
   assert.ok(startPage("de", "http://h").includes(`<title>${T.de.title}</title>`));
+  assert.ok(sitePage("hosts", "fr", "http://h").includes(`<title>${T.fr.hp_title}</title>`));
 });
 
 test("script: every text key it asks for exists, and no dictionary key is left unused", () => {
-  const used = new Set(fallbackTexts().out.keys());
+  const used = new Set([...fallbackTexts().out.keys(), ...fallbackTexts(HOSTS).out.keys()]);
+  for (const P of Object.values(PAGES)) { used.add(P.title); used.add(P.desc); } // written into the head by src/startPage.js
   for (const m of script.matchAll(/\bt\(\s*"([a-z0-9_]+)"\s*[,)]/g)) used.add(m[1]);
   for (const m of script.matchAll(/\bt\([^"()`]*\?\s*"([a-z0-9_]+)"\s*:\s*"([a-z0-9_]+)"\s*[,)]/g)) { used.add(m[1]); used.add(m[2]); }
   for (const m of script.matchAll(/\btn\(\s*"([a-z0-9_]+)"/g)) { used.add(m[1] + "_one"); used.add(m[1] + "_other"); }
-  // families built from a prefix: areas, features and the error codes of the request form
+  // families built from a prefix: areas, features, what a photo shows, and the error codes of the two forms
   for (const a of L.AREAS) used.add("area_" + a);
   for (const f of L.FEATURES) used.add("f_" + f);
-  for (const e of ["name", "email", "dates", "past", "order", "too_long", "pax", "consent", "apartment", "slow", "limit", "busy", "network", "generic"]) {
+  for (const k of L.PHOTO_KINDS) used.add("pk_" + k);
+  for (const e of ["name", "email", "dates", "past", "order", "too_short", "too_long", "pax", "consent", "apartment", "slow", "limit", "busy", "network", "choose", "generic"]) {
     used.add("e_" + e);
     if (e !== "generic") assert.ok(script.includes(`"${e}"`), `the script does not know the error "${e}"`);
   }
@@ -727,6 +962,36 @@ test("page: every icon and every in-page link has its target", () => {
   assert.ok(!/<[^>]+\sstyle=|<style|<[^>]+\son[a-z]+=|<script(?![^>]*\ssrc=)/i.test(html), "no inline style, script or event handler in the page");
   assert.ok(!/style="|\son[a-z]+="|setAttribute\("style"|cssText/.test(script), "none written by the script either");
   for (const f of ["/levanto.css", "/levanto.js", "/levanto-i18n.js", "/img/levanto/hero.webp"]) { assert.ok(html.includes(f), f + " is not referenced"); assert.ok(fs.existsSync("public" + f), f + " is missing"); }
+
+  // the page for hosts: its own few symbols, the same logo, no script at all
+  const hsymbols = new Map([...HOSTS.matchAll(/<symbol id="(i-[a-z0-9-]+)"[^\n]*/g)].map(m => [m[1], m[0]]));
+  const hwanted = new Set([...HOSTS.matchAll(/href="#(i-[a-z0-9-]+)"/g)].map(m => m[1]));
+  assert.deepEqual([...hwanted].filter(i => !hsymbols.has(i)), [], "icons without a symbol on the page for hosts");
+  assert.deepEqual([...hsymbols.keys()].filter(i => !hwanted.has(i)), [], "symbols the page for hosts does not use");
+  assert.equal(hsymbols.get("i-logo"), /<symbol id="i-logo"[^\n]*/.exec(html)[0], "one logo on both pages");
+  const hids = new Set([...HOSTS.matchAll(/\sid="([^"]+)"/g)].map(m => m[1]));
+  for (const m of HOSTS.matchAll(/href="#([a-z][\w-]*)"/g)) if (!m[1].startsWith("i-")) assert.ok(hids.has(m[1]), "page for hosts: link to #" + m[1] + " has no target");
+  assert.ok(!/<[^>]+\sstyle=|<style|<[^>]+\son[a-z]+=|<script/i.test(HOSTS), "no script and no inline style on the page for hosts");
+  for (const lang of L.LANGS) assert.ok(HOSTS.includes(`<a href="/for-hosts?lang=${lang}" data-lang="${lang}"`), "page for hosts: language link " + lang);
+});
+
+test("booking: the form sends the visitor to the hosts' booking page with the dates and the guests, and nothing else", () => {
+  // the two forms (the band on the page and the one in an apartment's dialog) have the fields the script reads
+  for (const id of ["bkForm", "bkApt", "bkFrom", "bkTo", "bkAdults", "bkChildren", "bkErr", "bkDone", "bookForm", "bdFrom", "bdTo", "bdAdults", "bdChildren", "bdStay", "bdErr", "bdDone"]) {
+    assert.ok(html.includes(`id="${id}"`), "the page has no #" + id); assert.ok(script.includes(`"${id}"`), "the script does not use #" + id);
+  }
+  // hidden until the list shows that an apartment can be booked, and so are the links to it
+  assert.match(html, /<section class="sec deep book" id="book"[^>]*\shidden>/);
+  const links = [...html.matchAll(/<a\b[^>]*href="#book"[^>]*>/g)].map(m => m[0]);
+  assert.ok(links.length >= 3 && links.every(a => /\sdata-book-link\s[^>]*\bhidden\b/.test(a)), "every link to the form is hidden with it");
+  // the address is the one the server gave, with five values added; the page's policy lets no form leave the site, so it is a link
+  const fn = /function bookingUrl\(a, v\) \{([\s\S]*?)\n  \}/.exec(script)[1];
+  assert.deepEqual([...fn.matchAll(/\["(\w+)", /g)].map(m => m[1]), ["locale", "checkin", "checkout", "adults", "children"]);
+  assert.match(fn, /new URL\(a\.booking_url\)/);
+  assert.match(script, /const BOOK_LOCALE = \{ it: "it_IT", en: "en_GB", de: "de_DE", fr: "fr_FR" \}/);
+  assert.match(script, /window\.open\(url, "_blank", "noopener,noreferrer"\)/);
+  assert.match(script, /rel="noopener noreferrer"/);
+  assert.ok(!/<form\b[^>]*\saction=/.test(html), "no form posts anywhere by itself");
 });
 
 test("the pictures of the gallery are there, stay light, load nothing from elsewhere and are described in every language", () => {
@@ -754,6 +1019,69 @@ test("the pictures of the gallery are there, stay light, load nothing from elsew
   assert.match(section, /<h2 class="sr-only" id="art-h" data-i18n="art_eyebrow">/);
 });
 
+test("the map of the coast: light pictures in three sizes, the stops in the picture and in order, its sources named, the airports by distance", () => {
+  const css = fs.readFileSync("public/levanto.css", "utf8");
+  const block = html.slice(html.indexOf('<div class="journey" id="coast">'), html.indexOf('<div class="routes" id="routes">'));
+  assert.ok(block.length > 0, "the map comes before the two lines of stops");
+  // one picture in three sizes, each within its weight; without script the small one, and none before the visitor comes near
+  const img = /<img id="jImg" src="([^"]+)" srcset="([^"]+)" sizes="[^"]+" width="(\d+)" height="(\d+)" alt="[^"]+" data-i18n-attr="alt:j_alt" loading="lazy"/.exec(block);
+  assert.ok(img, "the picture of the map");
+  const sizes = img[2].split(",").map(c => c.trim().split(/\s+/)), W = +img[3], H = +img[4], LIMIT = { "1500w": 150, "2700w": 400, "3600w": 650 };
+  assert.deepEqual(sizes.map(c => c[1]), Object.keys(LIMIT));
+  assert.equal(img[1], sizes[0][0]);
+  for (const [src, wide] of sizes) {
+    assert.match(src, /^\/img\/levanto\/map\/[\w.-]+\.webp$/);
+    const data = fs.readFileSync("public" + src);
+    assert.equal(data.subarray(0, 4).toString("latin1") + data.subarray(8, 12).toString("latin1"), "RIFFWEBP", src);
+    assert.ok(data.length <= LIMIT[wide] * 1024, `${src} is larger than ${LIMIT[wide]} KB`);
+  }
+  assert.ok(sizes.some(c => c[1] === W + "w"), "the positions are pixels of one of the pictures");
+  // the drawing over the picture has its size, and so has the stage in the style sheet
+  assert.ok(block.includes(`<svg class="jrail" id="jRail" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice" aria-hidden="true"`));
+  assert.ok(css.includes(`aspect-ratio:${W}/${H}`) && css.includes(`width:${W}px;height:${H}px`), "the style sheet knows the picture's size");
+  // seven stops in the order of travel, each with its place in the picture, its station and its share of the line
+  const stops = [...block.matchAll(/<li(?: class="here")? data-x="([\d.]+)" data-y="([\d.]+)" data-sx="([\d.]+)" data-sy="([\d.]+)" data-t="([\d.]+)"><b>([^<]+)<\/b><span data-i18n="(\w+)">[^<]*<\/span><i data-i18n="(jv_\d)">/g)];
+  assert.deepEqual(stops.map(s => s[6]), ["Levanto", "Monterosso", "Vernazza", "Corniglia", "Manarola", "Riomaggiore", "La Spezia"]);
+  assert.deepEqual(stops.map(s => s[7]), ["rt_start", "rt_m1", "rt_m2", "rt_m3", "rt_m4", "rt_m5", "rt_m6"]);
+  assert.deepEqual(stops.map(s => s[8]), stops.map((_, i) => "jv_" + i));
+  assert.equal((block.match(/<li\b/g) || []).length, stops.length, "no stop without its figures");
+  stops.forEach((s, i) => {
+    const [x, y, sx, sy, t] = s.slice(1, 6).map(Number);
+    assert.ok(x > 0 && x < W && y > 0 && y < H && sx > 0 && sx < W && sy > 0 && sy < H, s[6] + " lies in the picture");
+    assert.ok(Math.hypot(x - sx, y - sy) < 120, s[6] + ": its station is in the place or beside it");
+    assert.ok(i === 0 ? t === 0 : t > +stops[i - 1][5] && t <= 1, s[6] + " comes after the stop before it");
+  });
+  assert.equal(+stops.at(-1)[5], 1, "the line ends at the last stop");
+  const minutes = stops.slice(1).map(s => parseInt(T.en[s[7]], 10));
+  assert.deepEqual(minutes, [...minutes].sort((a, b) => a - b), "the times grow along the line");
+  // the line that draws itself: once as its dark edge and once on top, from the first station to the last
+  const line = /<path class="r-done" id="jDone" pathLength="1000" d="(M([\d.]+) ([\d.]+)[^"]*L([\d.]+) ([\d.]+))"/.exec(block);
+  assert.ok(line && block.includes(`<path class="r-case" id="jCase" pathLength="1000" d="${line[1]}"`), "edge and line are the same path");
+  assert.ok(Math.hypot(line[2] - stops[0][3], line[3] - stops[0][4]) < 3 && Math.hypot(line[4] - stops.at(-1)[3], line[5] - stops.at(-1)[4]) < 3, "from Levanto's station to La Spezia's");
+  assert.equal((block.match(/<g transform="translate\([\d.]+ [\d.]+\) scale\([\d.]+\)"><circle r="[\d.]+"><\/circle><\/g>/g) || []).length, stops.length, "a dot for every station");
+  // the script takes every position from the page, and never a picture from elsewhere
+  assert.ok(/li\.dataset\.x/.test(script) && !/coast[\w-]*\.webp|https?:\/\/[^"'`\s]*(?:tile|openstreetmap|overpass)/.test(script), "no picture address and no map service in the script");
+  // where the map comes from: on the map with a link, and in the footer in every language
+  assert.match(block, /<a href="https:\/\/www\.openstreetmap\.org\/copyright" target="_blank" rel="noopener">© OpenStreetMap<\/a>/);
+  assert.ok(html.includes('<p data-i18n="f_map">'));
+  for (const l of L.LANGS) {
+    assert.match(T[l].f_map, /OpenStreetMap.*ODbL.*Copernicus.*EU-DEM.*ETOPO1.*National Oceanic and Atmospheric Administration.*SRTM.*U\.S\. Geological Survey/s, l);
+    assert.match(T[l].j_relief, /Copernicus EU-DEM, NOAA, USGS/, l);
+  }
+  // how the picture is made stays in the repository: the builder, its painter, its look and the map query
+  for (const f of ["build.js", "paint.js", "look.json", "query.overpassql"]) assert.ok(fs.existsSync("scripts/map/" + f), f);
+  // the airports as a line of stops, the nearest first, with the distances the text about arriving by plane gives
+  const lineAir = html.slice(html.indexOf('<ol class="line mid" id="lineAir">'), html.indexOf("</ol>", html.indexOf('id="lineAir"')));
+  const air = [...lineAir.matchAll(/<li><b data-i18n="(ap_\w+)">[^<]*<\/b><span data-i18n="(rt_a\d)">/g)];
+  assert.deepEqual(air.map(a => a[1]), ["ap_goa", "ap_psa", "ap_lin", "ap_mxp"]);
+  assert.ok(lineAir.includes('<li class="here"><b>Levanto</b><span data-i18n="rt_start">'), "the line starts in Levanto");
+  assert.match(css, /\.line\.mid\{--n:5\}/, "five stops on that line");
+  const km = air.map(a => parseInt(T.en[a[2]], 10));
+  assert.deepEqual(km, [...km].sort((a, b) => a - b));
+  assert.ok(km.every(k => k % 5 === 0 && k > 50 && k < 400), "rounded to 5 km");
+  for (const l of L.LANGS) assert.ok(T[l].get_air_p.includes(String(km[0])) && T[l].get_air_p.includes(String(km[1])), l + ": the same distances as in the text");
+});
+
 test("cards: every feature an apartment can have is shown by a symbol of its own", () => {
   const map = JSON.parse(/const FEATURE_ICON = (\{[^}]+\});/.exec(script)[1]);
   const symbols = new Set([...html.matchAll(/<symbol id="i-([a-z0-9-]+)"/g)].map(m => m[1]));
@@ -778,22 +1106,39 @@ test("the static copy for GitHub Pages: the page in four languages and the sampl
       for (const m of page.matchAll(/\s(?:href|src)="(\/[^"]*)"/g)) assert.ok(m[1].startsWith("/site/"), `${l}: ${m[1]} is outside the site`);
       assert.ok(!/fonts\.googleapis|fonts\.gstatic|\/api\/|\/host"|\/tenant-login"/.test(page), l + ": no fonts from elsewhere, no API, no host app");
       assert.ok(page.includes(`<meta http-equiv="Content-Security-Policy" content="default-src 'self';`), l + ": a policy instead of the server's header");
-      assert.ok(page.includes('data-i18n="static_note">') && !page.includes('data-i18n="static_note" hidden'), l + ": says that it is a copy");
+      assert.ok(page.includes(`<a href="/site/${l}/for-hosts/" id="hostsLink"`), l + ": the footer leads to the page for hosts");
+      const maps = [...page.matchAll(/\ssrcset="([^"]+)"/g)].flatMap(m => m[1].split(",").map(c => c.trim().split(/\s+/)[0]));
+      assert.ok(maps.length === 3 && maps.every(u => u.startsWith("/site/img/levanto/map/") && fs.existsSync(path.join(out, u.slice("/site/".length)))), l + ": the map in its three sizes, below the site's path");
+      // the page for hosts, one per language
+      const hosts = read(`${l}/for-hosts/index.html`);
+      assert.ok(hosts.startsWith(`<!doctype html>\n<html lang="${l}" data-static="/site/">`), l);
+      assert.ok(hosts.includes(`<title>${T[l].hp_title}</title>`) && hosts.includes(`<link rel="canonical" href="https://example.test/site/${l}/for-hosts/">`), l);
+      assert.ok(hosts.includes('<link rel="alternate" hreflang="x-default" href="https://example.test/site/en/for-hosts/">'), l);
+      for (const m of L.LANGS) assert.ok(hosts.includes(`<a href="/site/${m}/for-hosts/" data-lang="${m}"`), `${l}: hosts page, link to ${m}`);
+      assert.ok(hosts.includes(`<a class="back" href="/site/${l}/" data-lang-link>`) && hosts.includes(`href="/site/${l}/#apartments"`), l + ": back to the start page");
+      for (const m of hosts.matchAll(/\s(?:href|src)="(\/[^"]*)"/g)) assert.ok(m[1].startsWith("/site/"), `${l}: ${m[1]} is outside the site`);
+      assert.ok(!/fonts\.googleapis|\/api\/|\/host"|\/tenant-login"|<script/.test(hosts), l + ": hosts page, nothing that needs a server");
+      assert.ok(hosts.includes(`<meta http-equiv="Content-Security-Policy" content="default-src 'self';`), l);
     }
     assert.ok(read("index.html").startsWith('<!doctype html>\n<html lang="en" data-static="/site/" data-static-root>'), "the site's own address");
     const list = JSON.parse(read("apartments.json"));
     assert.equal(list.sample_requests, false);
-    assert.equal(list.apartments.length, 6);
+    assert.equal(list.apartments.length, 9);
     for (const a of list.apartments) {
-      assert.ok(a.sample && a.cin, a.name);
+      const monthly = a.name === "Bonassola";
+      assert.ok(a.sample && (a.cin || monthly), a.name);
       assert.ok(a.photo.startsWith("/site/img/levanto/") && fs.existsSync(path.join(out, a.photo.slice("/site/".length))), a.photo);
+      assert.equal(a.photos.length, monthly ? 1 : 8, a.name);
+      for (const ph of a.photos) assert.ok(ph.src.startsWith("/site/img/levanto/apts/") && fs.existsSync(path.join(out, ph.src.slice("/site/".length))), ph.src);
+      if (monthly) { assert.equal(a.contact_url, L.HOSTS_CONTACT, "asking the hosts works in the copy too"); assert.equal(a.town, "Bonassola"); assert.equal(a.min_nights, 30); assert.equal("booking_url" in a, false); }
+      else assert.match(a.booking_url, /^https:\/\/www\.vacation-bookings\.com\/d\/\d+$/, a.name + ": booking works in the copy too");
       for (const k of ["address", "access_notes", "ical_url", "owner_email"]) assert.ok(!(k in a), `${a.name}: ${k} must not be published`);
     }
     // the page's own files and nothing else: no source code, tests, records or data
     const files = [];
     const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else files.push(path.relative(out, p).split(path.sep).join("/")); } };
     walk(out);
-    assert.deepEqual(files.filter(f => !/^(index\.html|(it|en|de|fr)\/index\.html|apartments\.json|app\.css|levanto\.css|levanto\.js|levanto-i18n\.js|img\/levanto\/[\w/.-]+\.(svg|png|jpe?g|webp)|legal\/privacy-guest\.html|\.nojekyll)$/.test(f)), []);
+    assert.deepEqual(files.filter(f => !/^(index\.html|(it|en|de|fr)\/(for-hosts\/)?index\.html|apartments\.json|app\.css|levanto\.css|levanto\.js|levanto-i18n\.js|img\/levanto\/[\w/.-]+\.(svg|png|jpe?g|webp)|legal\/privacy-guest\.html|\.nojekyll)$/.test(f)), []);
     assert.ok(!/fonts\.googleapis/.test(read("legal/privacy-guest.html")));
 
     // with the address of the app, the links to the host app lead there
@@ -801,6 +1146,7 @@ test("the static copy for GitHub Pages: the page in four languages and the sampl
     assert.equal(withApp.status, 0, withApp.stderr);
     const de = fs.readFileSync(path.join(tmp, "with-app", "de", "index.html"), "utf8");
     assert.ok(de.includes('href="https://app.example.test/host"') && de.includes('href="https://app.example.test/tenant-login"'));
+    assert.ok(fs.readFileSync(path.join(tmp, "with-app", "de", "for-hosts", "index.html"), "utf8").includes('<a class="btn big" href="https://app.example.test/host">'), "the page for hosts opens the app");
     // a folder with other files in it is never emptied
     const refused = build("--out", "test");
     assert.notEqual(refused.status, 0);
@@ -857,8 +1203,16 @@ test("the server sends the start page in the right language with strict headers,
   assert.equal(r.headers.get("x-frame-options"), "DENY"); assert.equal(r.headers.get("x-content-type-options"), "nosniff");
   assert.equal(r.headers.get("x-powered-by"), null);
 
-  // one address for the page; the host app has moved to /host
-  for (const [from, to] of [["/levanto", "/"], ["/levanto.html", "/"], ["/levanto?lang=de", "/?lang=de"]]) {
+  // the page for hosts: the same rules for the language and the same headers
+  for (const [path, headers, lang] of [["/for-hosts", german, "de"], ["/for-hosts?lang=it", german, "it"], ["/for-hosts", { Cookie: "sg_lang=fr" }, "fr"], ["/for-hosts", {}, "en"]]) {
+    const h = await get(path, headers), page = await h.text(), what = `${path} ${JSON.stringify(headers)}`;
+    assert.equal(h.status, 200, what); assert.equal(h.headers.get("content-language"), lang, what);
+    assert.ok(page.includes(`<title>${T[lang].hp_title}</title>`) && page.includes(`<link rel="canonical" href="http://localhost:${port}/for-hosts?lang=${lang}">`), what);
+    assert.equal(h.headers.get("content-security-policy"), csp, what); assert.equal(h.headers.get("cache-control"), "no-cache", what);
+  }
+
+  // one address for each page; the host app has moved to /host
+  for (const [from, to] of [["/levanto", "/"], ["/levanto.html", "/"], ["/levanto?lang=de", "/?lang=de"], ["/levanto-hosts", "/for-hosts"], ["/levanto-hosts.html?lang=fr", "/for-hosts?lang=fr"]]) {
     const moved = await get(from); assert.equal(moved.status, 302, from); assert.equal(moved.headers.get("location"), to, from);
   }
   const host = await get("/host"); assert.equal(host.status, 200); assert.ok((await host.text()).includes("/owner.js"));
@@ -866,9 +1220,12 @@ test("the server sends the start page in the right language with strict headers,
     const f = await get(file); assert.equal(f.status, 200, file); assert.match(f.headers.get("content-type"), type, file);
   }
 
-  // a fresh installation shows the six sample apartments; on a local address requests to them are passed on
+  // a fresh installation shows the nine sample places; on a local address requests to them are passed on
   const list = await (await get("/api/public/apartments")).json();
-  assert.equal(list.apartments.length, 6); assert.ok(list.apartments.every(a => a.sample && a.cin)); assert.equal(list.sample_requests, true);
+  assert.equal(list.apartments.length, 9); assert.equal(list.sample_requests, true);
+  assert.equal(list.apartments.filter(a => a.sample && a.cin && a.booking_url && a.photos.length === 8).length, 8);
+  assert.deepEqual(list.apartments.filter(a => !a.booking_url).map(a => [a.name, a.contact_url]), [["Bonassola", L.HOSTS_CONTACT]]);
+  for (const ph of list.apartments[0].photos) { const f = await get(ph.src); assert.equal(f.status, 200, ph.src); assert.match(f.headers.get("content-type"), /image\/webp/, ph.src); }
   const post = (path, body) => fetch(origin + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: typeof body === "string" ? body : JSON.stringify(body) });
   const sent = await post("/api/public/enquiries", request({ apartment_id: list.apartments[0].id, pax: 1 }));
   assert.equal(sent.status, 200); assert.deepEqual(await sent.json(), { ok: true });

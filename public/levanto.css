@@ -4,6 +4,8 @@
    hero, small spaced capitals for labels, all from the fonts already on the visitor's device. No boxes around the
    content: sections are plain colour and meet in a wave, and the longer texts sit behind a "+" (details). */
 html{scroll-behavior:smooth;scroll-padding-top:72px;scrollbar-gutter:stable}
+/* while a step in the history closes the apartment dialog, the page must not glide anywhere (levanto.js, settle) */
+html.still{scroll-behavior:auto}
 .lv{
   --mocha:#6b4f3e; --caramel:#a67c5a; --toffee:#8a6244; --sand:#dcc9b2; --cream:#f3e8d9; --seafoam:#b7c8be; --waves:#a7c2cf;
   --ocean:#597d8a; --espresso:#33241b; --ink:#4a372b; --deep:#3f6370; --abyss:#35545f; --shore:#e9dfd0; --foam:#fbf7f1; --sun:#e9b872;
@@ -46,7 +48,7 @@ html{scroll-behavior:smooth;scroll-padding-top:72px;scrollbar-gutter:stable}
 .mainnav a{color:var(--ink);font-size:12px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;padding:8px 10px;white-space:nowrap;border-bottom:1.5px solid transparent}
 .mainnav a:hover{color:var(--espresso);text-decoration:none;border-bottom-color:var(--sand)}
 .mainnav a.on{color:var(--espresso);border-bottom-color:var(--caramel)}
-.mainnav .nav-login{display:none}
+.mainnav .nav-book{display:none}
 .top-r{display:flex;align-items:center;gap:12px;flex:0 0 auto;margin-left:auto}
 .lv .langs{gap:2px}
 .lv .langs a{padding:5px 6px;font-size:11.5px;letter-spacing:.1em;color:var(--mocha);border-radius:0;border-bottom:1.5px solid transparent}
@@ -111,41 +113,141 @@ details[open] > summary > .more{transform:rotate(45deg);background:var(--espress
 /* app.css gives .sec margins of its own: here sections meet edge to edge, each in its colour */
 .sec{position:relative;margin:0;padding:clamp(72px,9vw,120px) 0;background:var(--cream)}
 .intro{display:flex;flex-direction:column;align-items:flex-start;gap:16px;margin-bottom:clamp(40px,5vw,64px)}
-.intro h2{font-size:clamp(36px,4.6vw,60px);line-height:1.02;max-width:17ch}
+.intro h1,.intro h2{font-size:clamp(36px,4.6vw,60px);line-height:1.02;max-width:17ch}
 .intro .actions{margin-top:10px;gap:12px}
 /* a section of another colour begins with a wave of its own colour (the why section: over the bottom of the photo) */
 .shore{background:var(--shore)}
-.hero + .sec::before,.shore::before,.hosts::before,.bottom::before{content:"";position:absolute;left:0;right:0;bottom:calc(100% - 1px);height:clamp(22px,3vw,40px);background:inherit;-webkit-mask:var(--wave) center/100% 100% no-repeat;mask:var(--wave) center/100% 100% no-repeat;pointer-events:none}
+.hero + .sec::before,.shore::before,.deep::before,.bottom::before{content:"";position:absolute;left:0;right:0;bottom:calc(100% - 1px);height:clamp(22px,3vw,40px);background:inherit;-webkit-mask:var(--wave) center/100% 100% no-repeat;mask:var(--wave) center/100% 100% no-repeat;pointer-events:none}
 
-/* tiles: a symbol and a title; the "+" opens the text below (eight reasons, four steps, six features) */
+/* tiles: a symbol and a title; the "+" opens the text below (eight reasons, three steps, six features) */
 .tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:48px 36px;align-items:start;list-style:none;margin:0;padding:0}
 .tile summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"ico ico" "title more";gap:18px 12px;align-items:start}
 .tile summary::-webkit-details-marker,.acc summary::-webkit-details-marker,.note summary::-webkit-details-marker,.rules summary::-webkit-details-marker{display:none}
 .tile .ico,.tile .n{grid-area:ico}
-.tile summary > h3,.tile summary > h4{grid-area:title;font-size:21px;line-height:1.22;transition:color .2s}
+.tile summary > h2,.tile summary > h3,.tile summary > h4{grid-area:title;font-size:21px;line-height:1.22;transition:color .2s}
 .tile .more{grid-area:more;margin-top:1px}
-.tile summary:hover > h3,.tile summary:hover > h4{color:var(--deep)}
+.tile summary:hover > h2,.tile summary:hover > h3,.tile summary:hover > h4{color:var(--deep)}
 .tile p{margin-top:12px;font-size:15px;line-height:1.6;color:var(--ink);animation:unfold .25s ease-out}
 @keyframes unfold{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
 
-/* why: the two routes, as lines of stops */
-.routes{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(0,1fr);gap:56px;margin-top:clamp(64px,7vw,96px);padding-top:44px;border-top:1px solid var(--line)}
+/* why: two routes, as lines of stops (the third line, the train, belongs to the map above them) */
+.routes{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:56px;margin-top:clamp(64px,7vw,96px);padding-top:44px;border-top:1px solid var(--line)}
 .route{margin:0}
-.route figcaption{display:flex;align-items:center;gap:10px}
-.route figcaption b{font-family:var(--serif);font-weight:400;font-size:22px;color:var(--espresso)}
-.route figcaption .ic{width:22px;height:22px;color:var(--caramel)}
+.route figcaption,.jhead{display:flex;align-items:center;gap:10px;margin:0}
+.route figcaption b,.jhead b{font-family:var(--serif);font-weight:400;font-size:22px;color:var(--espresso)}
+.route figcaption .ic,.jhead .ic{width:22px;height:22px;color:var(--caramel)}
 .line{list-style:none;margin:26px 0 0;padding:0;display:flex;position:relative;--n:7}
 .line.short{--n:3}
+.line.mid{--n:5}
 .line::before{content:"";position:absolute;top:6px;left:calc(50% / var(--n));right:calc(50% / var(--n));border-top:2px dashed var(--caramel);opacity:.75}
 .line li{flex:1 1 0;min-width:0;position:relative;padding-top:26px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:2px}
 .line li::before{content:"";position:absolute;top:0;left:50%;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:var(--cream);border:2.5px solid var(--ocean);box-sizing:border-box}
 .line li.here::before{background:var(--espresso);border-color:var(--espresso);box-shadow:0 0 0 5px rgba(166,124,90,.25)}
 .line b{font-size:13.5px;font-weight:600;color:var(--espresso);overflow-wrap:anywhere;line-height:1.3}
 .line span{font-size:12.5px;color:var(--mocha);font-variant-numeric:tabular-nums}
+.line i{display:none}
+
+/* why: the coast by train, on a relief map.
+   Still (as written here first): the picture with the line and the names, and the stops as a line below it.
+   Live (levanto.js sets .live): the picture fills a stage that stays in place while the page scrolls on for seven steps,
+   and the script moves the view, the train and the pins. Lengths inside the drawing are divided by the zoom (--inv),
+   so that lines and dots keep their width on the screen. */
+.journey{position:relative;margin-top:clamp(56px,7vw,88px)}
+.jstage{max-width:var(--max);margin:0 auto;padding:0 var(--pad)}
+.jview{position:relative;aspect-ratio:2700/1932;overflow:hidden;background:#5fa5b8}
+.jmap,.jmap img{display:block;width:100%;height:100%}
+.jmap img{object-fit:cover}
+.jrail{position:absolute;inset:0;width:100%;height:100%;overflow:hidden;pointer-events:none}
+.jrail path{fill:none;stroke-linecap:round;stroke-linejoin:round}
+.r-far,.r-tun,.r-open{stroke:#fffaf0;stroke-width:calc(1.5px*var(--inv,2.4));opacity:.78}
+.r-far{opacity:.42}
+.r-tun{stroke-dasharray:calc(4px*var(--inv,2.4)) calc(5px*var(--inv,2.4))}
+.r-case{stroke:rgba(40,28,20,.6);stroke-width:calc(6.6px*var(--inv,2.4))}
+.r-done{stroke:#fffaf0;stroke-width:calc(3.4px*var(--inv,2.4))}
+.r-dots,.r-train{display:none}
+.r-dots circle{fill:#fffaf0;stroke:var(--espresso);stroke-width:1.7}
+.r-marks circle{fill:#e0623b;stroke:#fffaf0;stroke-width:5}
+.r-names text{font:600 31px var(--font);fill:#fff;text-anchor:end;paint-order:stroke;stroke:rgba(24,36,42,.62);stroke-width:7px;stroke-linejoin:round}
+.t-glow{fill:rgba(255,250,240,.38);transform-box:fill-box;transform-origin:center;animation:trainGlow 1.8s ease-in-out infinite}
+.t-dot{fill:var(--espresso);stroke:#fffaf0;stroke-width:2.4}
+@keyframes trainGlow{0%,100%{transform:scale(.75);opacity:.9}50%{transform:scale(1.25);opacity:.45}}
+.jpins,.jskip,.jfoot{display:none}
+.jcredit{position:absolute;right:0;bottom:0;margin:0;padding:3px 9px;font-size:11px;line-height:1.5;color:var(--espresso);background:rgba(251,247,241,.8)}
+.jcredit a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+.jcard{padding-top:28px}
+
+.journey.live{height:calc(520vh - 62px);height:calc(100svh - var(--jtop,62px) + 7*var(--jstep,60svh))}
+.live .jstage{position:sticky;top:var(--jtop,62px);max-width:none;padding:0;height:calc(100vh - 62px);height:calc(100svh - var(--jtop,62px));overflow:hidden}
+.live .jview{position:absolute;inset:0;aspect-ratio:auto}
+.live .jmap{position:absolute;left:0;top:0;width:2700px;height:1932px;transform-origin:0 0}
+.live .jmap img{width:2700px;height:1932px;max-width:none}
+.live .r-marks,.live .r-names{display:none}
+.live .r-dots,.live .r-train{display:inline}
+.live .r-case,.live .r-done{stroke-dasharray:1000 1000}
+.live .jpins{display:block;position:absolute;inset:0;pointer-events:none}
+
+/* a pin: it falls from above and bounces once, its shadow grows under it; the pin of the stop on show is red and a ring runs out from its foot */
+.pin{position:absolute;left:0;top:0;width:0;height:0}
+.pin::before{content:"";position:absolute;left:-23px;top:-9px;width:46px;height:18px;border-radius:50%;border:2px solid #fffaf0;box-sizing:border-box;opacity:0}
+.pin.in.on::before{animation:pinRing 1.9s ease-out .5s infinite}
+@keyframes pinRing{from{transform:scale(.2);opacity:.95}to{transform:scale(1.55);opacity:0}}
+.pin-s{position:absolute;left:-10px;top:-3.5px;width:20px;height:7px;border-radius:50%;background:rgba(18,14,10,.55);filter:blur(1.5px);opacity:0;transform:scale(.2);transition:opacity .18s,transform .18s}
+.pin-b{position:absolute;left:-13px;top:-31.5px;width:26px;height:32px;transform-origin:50% 100%;opacity:0;transform:translateY(-150px);transition:transform .2s ease-in,opacity .16s ease-in,scale .3s ease-out}
+.pin-h{position:absolute;left:0;top:0;width:26px;height:26px;box-sizing:border-box;border:1.5px solid rgba(255,250,240,.9);border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:radial-gradient(circle at 60% 28%,#7a6253 0,#3b2a20 58%,#20150f 100%);box-shadow:0 2px 5px rgba(0,0,0,.4)}
+.pin-h::after{content:"";position:absolute;left:6.5px;top:6.5px;width:10px;height:10px;border-radius:50%;background:#fffaf0;box-shadow:inset 0 1px 2px rgba(0,0,0,.28)}
+.pin.in .pin-s{opacity:1;transform:none;transition:opacity .32s ease-in,transform .32s ease-in}
+.pin.in .pin-b{opacity:1;transform:none;transition:transform .7s cubic-bezier(.3,1.45,.55,1),opacity .12s linear,scale .3s ease-out}
+@supports (transition-timing-function:linear(0,1)){
+  .pin.in .pin-b{transition:transform .72s linear(0,.05 10%,.2 20%,.44 30%,.79 40%,1 45%,.91 51%,.87 57%,.91 63%,1 70%,.975 76%,.965 80%,.975 84%,1 90%,1),opacity .12s linear,scale .3s ease-out}
+}
+.pin.on .pin-b{scale:1.24}
+.pin.on .pin-h{background:radial-gradient(circle at 60% 28%,#ffa581 0,#e0623b 55%,#b3411d 100%)}
+.pin-l{position:absolute;right:21px;top:-34px;padding:3px 10px 4px;border-radius:2px;white-space:nowrap;font-size:12.5px;font-weight:600;line-height:1.3;color:var(--espresso);background:rgba(251,247,241,.95);box-shadow:0 4px 12px -3px rgba(12,24,30,.5);opacity:0;transform:translateX(6px);transition:opacity .2s,transform .2s}
+.pin.flip .pin-l{right:auto;left:21px;transform:translateX(-6px)}
+.pin.in.on .pin-l,.jpins.all .pin.in .pin-l{opacity:1;transform:none;transition:opacity .3s .38s,transform .3s .38s}
+
+/* the card on the stage: the list of stops, one at a time */
+.live .jcard{position:absolute;left:clamp(16px,4vw,56px);bottom:clamp(16px,6vh,56px);width:min(372px,calc(100% - 32px));box-sizing:border-box;padding:22px 24px 18px;background:rgba(251,247,241,.93);-webkit-backdrop-filter:saturate(1.2) blur(14px);backdrop-filter:saturate(1.2) blur(14px);box-shadow:0 26px 60px -26px rgba(12,24,30,.75),0 2px 8px rgba(12,24,30,.16)}
+.live .jhead b{font-family:var(--font);font-size:11.5px;font-weight:600;letter-spacing:.2em;text-transform:uppercase;color:var(--deep)}
+.live .jhead .ic{width:18px;height:18px}
+.live .line{display:block;height:108px;margin:14px 0 0}
+.live .line::before,.live .line li::before{display:none}
+.live .line li{position:absolute;inset:0;padding:0;display:grid;grid-template-columns:auto minmax(0,1fr);align-content:start;align-items:center;justify-items:start;gap:10px 12px;text-align:left;opacity:0;transform:translateY(10px);transition:opacity .28s,transform .28s}
+.live .line li.on{opacity:1;transform:none;transition:opacity .35s .1s,transform .35s .1s}
+.live .line b{grid-column:1/-1;font-family:var(--serif);font-weight:400;font-size:clamp(34px,3.3vw,46px);line-height:1.04;overflow-wrap:normal}
+.live .line span{padding:3px 11px;border-radius:999px;font-size:13.5px;font-weight:600;color:var(--foam);background:var(--deep);white-space:nowrap}
+.live .line i{display:block;font-style:normal;font-size:14.5px;line-height:1.35;color:var(--ink)}
+.live .jfoot{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:14px 0 0;padding-top:14px;border-top:1px solid var(--line)}
+.jdots{display:flex;align-items:center;gap:9px;position:relative}
+.jdots::before{content:"";position:absolute;left:4px;right:4px;top:50%;border-top:1.5px dashed var(--caramel);opacity:.7}
+.jdots i{display:block;position:relative;width:9px;height:9px;box-sizing:border-box;border-radius:50%;background:var(--foam);border:2px solid var(--ocean);transition:background .3s,border-color .3s,box-shadow .3s,transform .3s}
+.jdots i.on{background:var(--ocean)}
+.jdots i.at{background:var(--espresso);border-color:var(--espresso);box-shadow:0 0 0 4px rgba(166,124,90,.25);transform:scale(1.2)}
+.jhint{display:flex;align-items:center;gap:7px;white-space:nowrap;font-size:11px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--mocha);transition:opacity .4s}
+.jhint.gone{opacity:0}
+.jhint .ic,.jskip .ic{width:14px;height:14px;transform:rotate(90deg)}
+.jhint .ic{animation:nudge 1.6s ease-in-out infinite}
+@keyframes nudge{0%,100%{transform:rotate(90deg) translateX(-2px)}50%{transform:rotate(90deg) translateX(3px)}}
+.live .jskip{display:inline-flex;align-items:center;gap:7px;position:absolute;right:clamp(12px,3vw,40px);top:clamp(12px,2.4vh,24px);padding:7px 13px;font-size:11px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;text-decoration:none;color:var(--espresso);background:rgba(251,247,241,.88);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.live .jskip:hover{background:var(--foam)}
+@media (max-width:760px){
+  .r-names{display:none}
+  .live .jcard{left:12px;right:12px;bottom:12px;width:auto;padding:14px 16px 12px}
+  .live .jhead{gap:8px}
+  .live .jhead b{font-size:10.5px;letter-spacing:.12em}
+  .live .jhead .ic{width:16px;height:16px}
+  .live .line{height:82px;margin-top:8px}
+  .live .line b{font-size:30px}
+  .live .line li{gap:7px 10px}
+  .live .line i{font-size:14px}
+  .live .jfoot{margin-top:8px;padding-top:10px}
+  .live .jcredit{left:0;right:auto;top:0;bottom:auto;max-width:100%;box-sizing:border-box;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .live .jskip{top:32px;right:10px}
+}
 
 /* lists that open row by row: getting here, the seasons, good to know, the questions */
 .practical{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(32px,6vw,80px);margin-top:clamp(64px,7vw,96px)}
-.pcol > h3,.know > h3,.faq > h3,.host-how > h3{font-size:clamp(24px,2.4vw,30px);margin-bottom:12px}
+.pcol > h3,.know > h3,.faq > h3,.host-how > h2{font-size:clamp(24px,2.4vw,30px);margin-bottom:12px}
 .acc{border-top:1px solid var(--line)}
 .acc details{border-bottom:1px solid var(--line)}
 .acc summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:16px;padding:14px 0;color:var(--espresso)}
@@ -175,12 +277,27 @@ details[open] > summary > .more{transform:rotate(45deg);background:var(--espress
 .apts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:60px 36px}
 .apt-card{display:flex;flex-direction:column;min-width:0}
 .apt-card .phw{position:relative;overflow:hidden;background:var(--shore)}
-.apt-card .ph{position:relative;display:block;width:100%;aspect-ratio:4/3;border:0;padding:0;margin:0;background:var(--shore);cursor:pointer;font:inherit;color:var(--light);overflow:hidden}
-.apt-card .ph img{width:100%;height:100%;object-fit:cover;display:block;filter:sepia(.1) saturate(.92);transition:transform .6s ease}
-.apt-card:not(.skel):hover .ph img{transform:scale(1.035)}
+.apt-card .ph{position:relative;display:block;width:100%;aspect-ratio:3/2;border:0;padding:0;margin:0;background:var(--shore);cursor:pointer;font:inherit;color:var(--light);overflow:hidden}
+.apt-card .ph img{width:100%;height:100%;object-fit:cover;display:block;filter:sepia(.1) saturate(.92)}
+/* the photos of an apartment: a strip that moves photo by photo (swipe, or the arrows), with a count in the corner */
+.lv .ph.shots{display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain}
+.lv .ph.shots::-webkit-scrollbar{display:none}
+.lv .ph.shots > img{flex:0 0 100%;min-width:0;scroll-snap-align:start;scroll-snap-stop:always}
+.lv .ph img.tall{object-fit:contain}
+.shot-nav{position:absolute;top:50%;z-index:2;width:36px;height:36px;margin-top:-18px;padding:0;border:0;border-radius:50%;background:rgba(251,247,241,.93);color:var(--espresso);display:flex;align-items:center;justify-content:center;cursor:pointer;opacity:0;transition:opacity .2s,background-color .2s}
+.shot-nav .ic{width:18px;height:18px}
+.shot-nav.prev{left:10px}
+.shot-nav.next{right:10px}
+.shot-nav:hover{background:var(--foam)}
+.phw:hover .shot-nav,.shot-nav:focus-visible,.req-apt .shot-nav{opacity:1}
+@media (hover:none){.shot-nav{opacity:1}}
+.apt-card .shot-nav[aria-disabled="true"]{display:none}
+.req-apt .shot-nav[aria-disabled="true"]{opacity:.4;cursor:default}
+.req-apt .shot-nav:focus-visible{outline-offset:-3px}
+.shot-count{position:absolute;right:10px;bottom:10px;z-index:2;font-size:11px;font-weight:600;letter-spacing:.06em;line-height:1.3;padding:4px 9px;border-radius:999px;background:rgba(51,36,27,.66);color:var(--foam);pointer-events:none;font-variant-numeric:tabular-nums}
 .apt-card .ph .none{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
 .apt-card .ph .none .ic{width:44px;height:44px;stroke-width:1.2}
-.apt-card .tags{position:absolute;left:12px;top:12px;right:12px;display:flex;gap:6px;flex-wrap:wrap;pointer-events:none}
+.apt-card .tags{position:absolute;left:12px;top:12px;right:12px;z-index:2;display:flex;gap:6px;flex-wrap:wrap;pointer-events:none}
 .apt-card .b{padding:20px 0 0;display:flex;flex-direction:column;gap:14px;flex:1 1 auto}
 .head{display:flex;align-items:baseline;justify-content:space-between;gap:14px}
 .apt-card h3{font-size:27px;line-height:1.1;min-width:0;overflow-wrap:anywhere}
@@ -197,13 +314,8 @@ details[open] > summary > .more{transform:rotate(45deg);background:var(--espress
 .code{font-size:11px;letter-spacing:.08em;color:var(--mocha);line-height:1.4;min-width:0;overflow-wrap:anywhere}
 .code b{font-weight:600;color:var(--ink)}
 .code span{font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:0}
-/* the invitation to hosts: a strip across the whole list, whatever the number of apartments */
-.apt-card.host-tile{grid-column:1/-1;flex-direction:row;flex-wrap:wrap;align-items:center;gap:14px 20px;padding:22px 28px;background:var(--shore)}
-.host-tile .ico{background:var(--cream);color:var(--mocha)}
-.host-tile h3{font-size:25px;line-height:1.15;flex:1 1 12em}
 .apts-flash{margin-bottom:22px;font-size:15px}
 .apts-msg{grid-column:1/-1;padding:40px 0;text-align:center;display:flex;flex-direction:column;align-items:center;gap:14px;color:var(--ink);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
-.static-note{margin:0 0 28px}
 /* loading placeholders */
 .skel .ph{cursor:default}
 .skel .b i{display:block;height:14px;background:var(--line2)}
@@ -212,38 +324,58 @@ details[open] > summary > .more{transform:rotate(45deg);background:var(--espress
 @keyframes shimmer{0%{background-position:100% 50%}100%{background-position:0 50%}}
 
 /* ---------- for guests ---------- */
-.badges{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:12px 32px}
-.badges li{display:inline-flex;align-items:center;gap:10px;font-size:12px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--espresso)}
-.badges .ic{width:24px;height:24px;color:var(--deep);stroke-width:1.6}
+.tiles.flow{grid-template-columns:repeat(3,minmax(0,1fr))}
 .flow > li{position:relative}
 .flow > li:not(:last-child)::after{content:"";position:absolute;top:28px;left:74px;right:-26px;border-top:2px dashed var(--caramel);opacity:.6;pointer-events:none}
 .flow .n{position:absolute;top:-4px;right:-6px;width:24px;height:24px;border-radius:50%;background:var(--espresso);color:var(--foam);font:600 12px/24px var(--font);text-align:center}
 .guest-more{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:clamp(32px,6vw,80px);margin-top:clamp(64px,7vw,96px)}
 
-/* ---------- for hosts: the deep sea ---------- */
-.hosts{background:var(--abyss);color:rgba(243,232,217,.88);--line:rgba(243,232,217,.22)}
-.hosts h2,.hosts h3,.hosts h4{color:var(--cream)}
-.hosts .eyebrow{color:var(--seafoam)}
-.hosts .ico{background:rgba(183,200,190,.16);color:var(--seafoam)}
-.hosts .tile p,.hosts .checks{color:rgba(243,232,217,.88)}
-.hosts .fineprint{color:rgba(243,232,217,.78)}
-.hosts .more{border-color:rgba(243,232,217,.38);color:var(--cream)}
-.hosts summary:hover > .more{border-color:var(--cream)}
-.hosts details[open] > summary > .more{background:var(--cream);border-color:var(--cream);color:var(--abyss)}
-.hosts .tile summary:hover > h3,.hosts .tile summary:hover > h4{color:var(--sun)}
-.hosts .btn.big{background:var(--cream);border-color:var(--cream);color:var(--espresso)}
-.hosts .btn.big:hover{background:var(--foam);border-color:var(--foam);color:var(--espresso)}
-.hosts .btn.ghost{background:transparent;border-color:rgba(243,232,217,.6);color:var(--cream)}
-.hosts .btn.ghost:hover{background:var(--cream);border-color:var(--cream);color:var(--espresso)}
-.hosts summary:focus-visible,.hosts .btn:focus-visible{outline-color:var(--sun)}
+/* ---------- the deep sea: the band with the booking form, and the page for hosts ---------- */
+.deep{background:var(--abyss);color:rgba(243,232,217,.88);--line:rgba(243,232,217,.22)}
+.deep h1,.deep h2,.deep h3,.deep h4{color:var(--cream)}
+.deep .eyebrow{color:var(--seafoam)}
+.deep .ico{background:rgba(183,200,190,.16);color:var(--seafoam)}
+.deep .tile p,.deep .checks{color:rgba(243,232,217,.88)}
+.deep .fineprint{color:rgba(243,232,217,.8)}
+.deep .more{border-color:rgba(243,232,217,.38);color:var(--cream)}
+.deep summary:hover > .more{border-color:var(--cream)}
+.deep details[open] > summary > .more{background:var(--cream);border-color:var(--cream);color:var(--abyss)}
+.deep .tile summary:hover > h2,.deep .tile summary:hover > h3{color:var(--sun)}
+.deep .btn.big{background:var(--cream);border-color:var(--cream);color:var(--espresso)}
+.deep .btn.big:hover{background:var(--foam);border-color:var(--foam);color:var(--espresso)}
+.deep .btn.ghost{background:transparent;border-color:rgba(243,232,217,.6);color:var(--cream)}
+.deep .btn.ghost:hover{background:var(--cream);border-color:var(--cream);color:var(--espresso)}
+.deep summary:focus-visible,.deep .btn:focus-visible,.deep a:focus-visible,.deep input:focus-visible,.deep select:focus-visible{outline-color:var(--sun)}
+
+/* booking: apartment, dates and guests in one row; the button opens the hosts' booking page */
+.book{padding:clamp(60px,7vw,92px) 0}
+.book .intro{margin-bottom:30px}
+.bk-form{display:grid;grid-template-columns:minmax(0,1.5fr) repeat(2,minmax(0,1.05fr)) repeat(2,minmax(0,.6fr)) auto;gap:14px;align-items:end}
+.bk-form label{gap:8px;font-size:11px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--cream)}
+.bk-form input,.bk-form select{height:50px;padding:0 12px;font-size:15px;letter-spacing:0;text-transform:none;border:1px solid transparent;border-radius:2px;background-color:var(--foam);color:var(--espresso)}
+.lv .bk-form .btn{height:50px;padding:0 24px;white-space:nowrap}
+.bk-form [aria-invalid="true"]{border-color:var(--sun);box-shadow:0 0 0 3px rgba(233,184,114,.4)}
+.bk-form .err{grid-column:1/-1;margin:0;font-size:14px;font-weight:600;color:#f6cf9a}
+.bk-form .err:empty{display:none}
+.book .fineprint{margin-top:18px}
+.bk-done{margin:16px 0 0;font-size:15px;font-weight:600;color:var(--cream)}
+.bk-done:empty{display:none}
+.bk-done a{color:#f6cf9a;text-decoration:underline;text-underline-offset:3px}
+.book .bk-done + .fineprint{margin-top:10px}
+
+/* the page for hosts: its own page, below the same bar */
+.hosts-page .deep::before{display:none}
+.hosts-page .sec{padding-top:clamp(40px,6vw,76px)}
+.back{display:inline-flex;align-items:center;gap:8px;margin-bottom:10px;font-size:11.5px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--seafoam)}
+.back:hover{color:var(--cream);text-decoration:none}
 .tiles.feats{grid-template-columns:repeat(3,minmax(0,1fr))}
 .host-how{margin-top:clamp(56px,6vw,80px);padding-top:40px;border-top:1px solid var(--line)}
-.host-how > h3{margin-bottom:28px}
+.host-how > h2{margin-bottom:28px}
 .hsteps .n{display:inline-flex;align-items:center;justify-content:center;width:42px;height:42px;border-radius:50%;border:1px solid rgba(243,232,217,.5);font-family:var(--serif);font-size:20px;color:var(--cream)}
-.hsteps summary > h4{font-size:19px}
+.hsteps summary > h3{font-size:19px}
 .rules{margin-top:clamp(48px,5vw,64px);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
 .rules summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:18px;padding:18px 0}
-.rules summary h3{font-size:clamp(21px,2vw,26px);line-height:1.2}
+.rules summary h2{font-size:clamp(21px,2vw,26px);line-height:1.2}
 .rules summary .more{margin-left:auto}
 .checks{list-style:none;margin:0;padding:6px 0 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 44px;animation:unfold .25s ease-out}
 .checks li{display:flex;gap:12px;align-items:flex-start;font-size:15px}
@@ -262,7 +394,7 @@ details[open] > summary > .more{transform:rotate(45deg);background:var(--espress
 .fsmall{margin-top:36px;font-size:12.5px;color:var(--mocha)}
 .fsmall > div{padding-top:20px;border-top:1px solid rgba(107,79,62,.25);display:flex;flex-direction:column;gap:4px}
 
-/* ---------- details + request dialog ---------- */
+/* ---------- the dialog: details and photos of an apartment, beside the dates for the booking page or the request form ---------- */
 dialog.req{border:0;padding:0;border-radius:0;width:min(1000px,calc(100vw - 32px));max-width:none;max-height:calc(100dvh - 32px);box-shadow:0 30px 80px rgba(51,36,27,.35);color:var(--fg2);overflow:hidden;background:var(--foam)}
 dialog.req:focus{outline:0}
 .jump{display:none}
@@ -271,10 +403,15 @@ dialog.req::backdrop{background:rgba(51,36,27,.55);-webkit-backdrop-filter:blur(
 .req-x:hover{background:var(--cream)}
 .req-grid{display:grid;grid-template-columns:minmax(0,1.02fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr);max-height:calc(100dvh - 32px)}
 .req-apt{overflow:auto;background:var(--cream);display:flex;flex-direction:column}
-.req-apt .ph{aspect-ratio:4/3;background:var(--shore);position:relative;flex:0 0 auto;display:flex;align-items:center;justify-content:center;color:var(--light)}
-.req-apt .ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;filter:sepia(.1) saturate(.92)}
+.req-apt .phw{position:relative;flex:0 0 auto;background:var(--shore)}
+.req-apt .ph{aspect-ratio:3/2;background:var(--shore);position:relative;display:flex;align-items:center;justify-content:center;color:var(--light)}
+.req-apt .shots:focus-visible{outline:2px solid var(--deep);outline-offset:-3px}
+/* the photos lie above the strip's own outline (each has a filter): the frame that shows is drawn over them */
+.req-apt .phw:has(.shots:focus-visible)::after{content:"";position:absolute;inset:3px;z-index:2;pointer-events:none;border:2px solid var(--deep);box-shadow:0 0 0 2px var(--foam)}
+.req-apt .ph.shots{align-items:stretch;justify-content:flex-start}
+.req-apt .ph img{width:100%;height:100%;object-fit:cover;display:block;filter:sepia(.1) saturate(.92)}
 .req-apt .ph > .ic{width:44px;height:44px;stroke-width:1.2}
-.req-apt .tags{position:absolute;left:14px;top:14px;display:flex;gap:6px;flex-wrap:wrap}
+.req-apt .tags{position:absolute;left:14px;top:14px;z-index:2;display:flex;gap:6px;flex-wrap:wrap;pointer-events:none}
 .req-apt .b{padding:24px 26px 28px;display:flex;flex-direction:column;gap:16px}
 .req-apt h2{font-size:32px;line-height:1.1;min-width:0;overflow-wrap:anywhere}
 .req-apt .desc{font-size:15px;white-space:pre-line;overflow-wrap:anywhere}
@@ -287,18 +424,23 @@ dialog.req::backdrop{background:rgba(51,36,27,.55);-webkit-backdrop-filter:blur(
 .req-apt .chips .ic{width:16px;height:16px;color:var(--deep)}
 .req-apt .kv{font-size:14px;gap:8px 16px}
 .req-side{overflow:auto;padding:28px 28px 26px;display:flex;flex-direction:column}
-#reqForm{display:grid;gap:14px}
-#reqForm h3{font-size:28px;line-height:1.15;padding-right:44px}
-#reqForm .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-#reqForm label{font-size:12.5px;color:var(--ink)}
-#reqForm input,#reqForm select,#reqForm textarea{font-size:15px;padding:11px 12px;border-color:var(--ctrl);border-radius:2px;background:#fff}
-#reqForm textarea{min-height:76px}
-#reqForm .opt{font-weight:400;color:var(--mocha)}
-#reqForm label.check{font-size:13.5px;line-height:1.5}
-#reqForm label.check input{width:16px;height:16px;flex:0 0 16px;padding:0}
-#reqForm [aria-invalid="true"]{border-color:var(--bad);box-shadow:0 0 0 3px rgba(239,68,68,.12)}
-#reqForm .err:empty{display:none}
-#reqForm .err{font-size:13.5px;font-weight:600;margin:-4px 0 0}
+.req-form{display:grid;gap:14px}
+.req-form h3{font-size:28px;line-height:1.15;padding-right:44px}
+.req-form .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.req-form label{font-size:12.5px;color:var(--ink)}
+.req-form input,.req-form select,.req-form textarea{font-size:15px;padding:11px 12px;border-color:var(--ctrl);border-radius:2px;background:#fff}
+.req-form textarea{min-height:76px}
+.req-form .opt{font-weight:400;color:var(--mocha)}
+.req-form label.check{font-size:13.5px;line-height:1.5}
+.req-form label.check input{width:16px;height:16px;flex:0 0 16px;padding:0}
+.req-form [aria-invalid="true"]{border-color:var(--bad);box-shadow:0 0 0 3px rgba(239,68,68,.12)}
+.req-form .hint,.req-done .hint{margin:0;align-items:flex-start}
+.req-form .hint .ic,.req-done .hint .ic{margin-top:2px}
+.bk-after{display:grid;gap:10px}
+.req-form .bk-done{margin:0;font-size:13.5px;color:var(--espresso)}
+.req-form .bk-done a{color:var(--deep)}
+.req-form .err:empty{display:none}
+.req-form .err{font-size:13.5px;font-weight:600;margin:-4px 0 0}
 .stay{font-size:13.5px;color:var(--ink);background:var(--cream);border-left:3px solid var(--caramel);padding:10px 12px;display:flex;flex-direction:column;gap:2px}
 .stay b{color:var(--espresso)}
 .hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
@@ -322,14 +464,15 @@ dialog.req::backdrop{background:rgba(51,36,27,.55);-webkit-backdrop-filter:blur(
 }
 @media (max-width:1010px){
   .menu-btn{display:inline-flex}
-  .top-login{display:none}
+  .top-book{display:none}
   .mainnav{display:none;position:absolute;left:0;right:0;top:100%;background:var(--cream);border-bottom:1px solid var(--line);flex-direction:column;padding:6px var(--pad) 18px}
   .mainnav.open{display:flex}
   .mainnav a{padding:14px 2px;font-size:13px;border-bottom:1px solid var(--line2)}
   .mainnav a.on{border-bottom-color:var(--caramel)}
-  .mainnav .nav-login{display:block;color:var(--deep)}
-  .tiles.reasons,.tiles.flow,.tiles.hsteps{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .flow > li::after{display:none}
+  .mainnav .nav-book{display:block;color:var(--deep)}
+  .tiles.reasons,.tiles.hsteps{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .bk-form{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .bk-form .bk-apt,.bk-form .btn{grid-column:1/-1}
   .apts{grid-template-columns:repeat(2,minmax(0,1fr))}
   .routes{grid-template-columns:1fr}
 }
@@ -351,7 +494,6 @@ dialog.req::backdrop{background:rgba(51,36,27,.55);-webkit-backdrop-filter:blur(
   dialog.req{width:100vw;height:100dvh;max-height:100dvh;margin:0;overflow:auto}
   .req-grid{display:block;max-height:none}
   .req-apt{overflow:visible}
-  .req-apt .ph{aspect-ratio:16/9}
   .req-side{overflow:visible;padding:24px 20px 30px}
   .req-x{position:fixed}
   .jump{display:inline-flex;align-self:flex-start}
@@ -365,15 +507,17 @@ dialog.req::backdrop{background:rgba(51,36,27,.55);-webkit-backdrop-filter:blur(
   .top .brand{grid-template-rows:auto}
   .top .brand svg{grid-row:1;width:30px;height:30px}
   .top .brand .wm{align-self:center}
+  .top-login{display:none}
   /* on a phone every tile is a row: symbol, title, "+" */
   .tiles.reasons,.tiles.flow,.tiles.feats,.tiles.hsteps{grid-template-columns:1fr;gap:0;border-top:1px solid var(--line)}
   .tiles .tile{border-bottom:1px solid var(--line)}
   .tiles .tile summary{grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"ico title more";align-items:center;gap:16px;padding:12px 0}
   .tiles .tile .ico{width:46px;height:46px}
   .tiles .tile .ico .ic{width:21px;height:21px}
-  .tiles .tile summary > h3,.tiles .tile summary > h4{font-size:19px}
+  .tiles .tile summary > h2,.tiles .tile summary > h3,.tiles .tile summary > h4{font-size:19px}
   .tiles .tile .more{margin-top:0}
   .tiles .tile p{margin:0 0 18px 62px}
+  .flow > li::after{display:none}
   .flow .n{width:20px;height:20px;font-size:11px;line-height:20px;top:-3px;right:-5px}
   .hero-facts{grid-template-columns:1fr;gap:12px}
   .hero-facts li{flex-direction:row;align-items:center;gap:12px}
@@ -383,7 +527,6 @@ dialog.req::backdrop{background:rgba(51,36,27,.55);-webkit-backdrop-filter:blur(
   /* long button texts (French, German) wrap instead of pushing the page sideways */
   .lv .btn{letter-spacing:.1em;white-space:normal;text-align:center;max-width:100%}
   .intro .actions .btn{flex:1 1 auto}
-  .badges{gap:12px 22px}
   .acc details > p{padding-left:0}
   .line{flex-direction:column}
   .line::before{left:6px;right:auto;top:14px;bottom:14px;border-top:0;border-left:2px dashed var(--caramel)}
@@ -393,25 +536,30 @@ dialog.req::backdrop{background:rgba(51,36,27,.55);-webkit-backdrop-filter:blur(
   .apt-card .foot{flex-direction:column;align-items:stretch}
   .apt-card .foot .btn{width:100%}
   .fgrid{grid-template-columns:1fr 1fr}
-  #reqForm .two{grid-template-columns:1fr}
+  .req-form .two{grid-template-columns:1fr}
+  #bookForm .two + .two{grid-template-columns:1fr 1fr}
 }
 @media (scripting:none){
   .apts .skel,.menu-btn{display:none!important}
   .mainnav{display:flex;position:static;flex-direction:row;flex-wrap:wrap;border:0;padding:0;background:none}
   .mainnav a{padding:8px 7px;font-size:12px;border-bottom:1.5px solid transparent}
-  .mainnav .nav-login{display:block}
   .top .in{flex-wrap:wrap}
 }
 @media (prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}
   .skel .ph,.skel .b i,.tile p,.acc details > p,.checks{animation:none}
-  .apt-card:hover .ph img,.poster:hover img{transform:none}
+  .poster:hover img{transform:none}
+  .shot-nav{transition:none}
 }
 @media print{
-  .top,.hero .actions,.req,.menu-btn,.apt-card .foot .btn,.host-tile,.more,.hero-art::before,.hero-art::after{display:none!important}
-  .hero + .sec::before,.shore::before,.hosts::before,.bottom::before{display:none}
+  .top,.hero .actions,.req,.menu-btn,.apt-card .foot .btn,.shot-nav,.shot-count,.book,.back,.more,.hero-art::before,.hero-art::after{display:none!important}
+  /* the page for hosts runs no script that could open its folded texts for the printer */
+  details:not([open])::details-content{content-visibility:visible}
+  .hero + .sec::before,.shore::before,.deep::before,.bottom::before{display:none}
   .sec{padding:24px 0}
-  .hosts{background:none;color:var(--fg2);--line:#d8c6b0}
-  .hosts h2,.hosts h3,.hosts h4{color:var(--fg)}
-  .tile,.apt-card,.acc details,.poster,.rules li{break-inside:avoid}
+  .deep{background:none;color:var(--fg2);--line:#d8c6b0}
+  .deep h1,.deep h2,.deep h3,.deep h4{color:var(--fg)}
+  .deep .tile p,.deep .checks,.deep .fineprint,.deep .eyebrow{color:var(--fg2)}
+  .hsteps .n{color:var(--fg);border-color:var(--fg2)}
+  .tile,.apt-card,.acc details,.poster,.rules li,.jview{break-inside:avoid}
 }

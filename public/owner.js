@@ -222,16 +222,19 @@ async function uploadPhoto(aptId, inp) {
 }
 /* ---------- public listing on the Levanto page ---------- */
 const AREAS = { seafront: "Seafront", old_town: "Old town", centre: "Town centre", hillside: "Hillside", valley: "Valley hamlet" };
-const FEATS = { sea_view: "Sea view", balcony: "Balcony", terrace: "Terrace", garden: "Garden", wifi: "Wi-Fi", ac: "Air conditioning", washer: "Washing machine", dishwasher: "Dishwasher", parking: "Parking", lift: "Lift", bike_storage: "Bike storage", board_storage: "Surfboard storage", family: "Cot and high chair", pets: "Pets welcome" };
+const FEATS = { sea_view: "Sea view", pool: "Private pool", balcony: "Balcony", terrace: "Terrace", garden: "Garden", wifi: "Wi-Fi", ac: "Air conditioning", washer: "Washing machine", dishwasher: "Dishwasher", parking: "Parking", lift: "Lift", bike_storage: "Bike storage", board_storage: "Surfboard storage", family: "Cot and high chair", pets: "Pets welcome" };
 const listingOf = a => { try { return JSON.parse(a.listing || "{}") || {}; } catch { return {}; } };
 /** Why an apartment with the box ticked is not on the page (the server says which: dashboard → apartments[].not_shown). */
-const NOT_SHOWN = { type: "Only short-term apartments can be shown on the Levanto page", host: "This account has not been enabled for the Levanto page: ask the operator of this site", town: "Only apartments in Levanto can be shown on the Levanto page: set the city to Levanto or untick the box", cin: "Enter the CIN before you show the apartment on the Levanto page: every advert has to state it" };
+const NOT_SHOWN = { type: "Only short-term apartments can be shown on the Levanto page", host: "This account has not been enabled for the Levanto page: ask the operator of this site", town: "Only apartments in Levanto or Bonassola can be shown on the Levanto page: set the city or untick the box", cin: "Enter the CIN before you show the apartment on the Levanto page: every advert has to state it" };
 /** The ranges the server accepts for the listing numbers (src/listing.js): the form holds to them, so nothing is changed silently on save. */
 const LISTING_RANGE = { lSleeps: [1, 16], lBed: [0, 10], lBath: [1, 8], lSqm: [10, 500], lBeach: [0, 120], lStation: [0, 120], lPrice: [1, 5000] };
+/** The towns whose apartments can be shown, and the shortest stay from which a place needs no CIN, as the server has them (src/listing.js: TOWN, NEARBY, LONG_STAY). */
+const LISTING_TOWNS = ["levanto", "bonassola"], LONG_STAY = 30;
+const cityKey = s => (s || "").trim().toLowerCase();
 function listingBlock(a) {
   const L = listingOf(a), num = (id, label, v) => `<label style="flex:1">${label}<input id="${id}" type="number" min="${LISTING_RANGE[id][0]}" max="${LISTING_RANGE[id][1]}" step="1" value="${v ?? ""}"></label>`;
   return `<h4>${ic("eye")}${_("Levanto page")}</h4>
-   <label class="check"><input type="checkbox" id="lOn" ${a.listed ? "checked" : ""}><span>${_("Show this apartment on the public Levanto page")}${tip(_("Published: name, photo, the details below, check-in times, CIN and the tourist-tax rule. Never the address or the access notes. The city must be Levanto."))}</span></label>
+   <label class="check"><input type="checkbox" id="lOn" ${a.listed ? "checked" : ""}><span>${_("Show this apartment on the public Levanto page")}${tip(_("Published: name, photo, the details below, check-in times, CIN and the tourist-tax rule. Never the address or the access notes. The city must be Levanto or Bonassola."))}</span></label>
    ${a.listed && a.not_shown ? `<div class="notice"><p>${_("Not on the Levanto page at the moment.")} ${_(NOT_SHOWN[a.not_shown])}</p></div>` : ""}
    <p class="hint" id="lTaxNote" hidden></p>
    <div class="row"><label style="flex:2">${_("Area")}<select id="lArea"><option value="">–</option>${Object.keys(AREAS).map(k => `<option value="${k}" ${L.area === k ? "selected" : ""}>${_(AREAS[k])}</option>`).join("")}</select></label>${num("lSleeps", _("Sleeps"), L.sleeps)}${num("lBed", lab(_("Bedrooms"), _("0 = studio")), L.bedrooms)}${num("lBath", _("Bathrooms"), L.bathrooms)}</div>
@@ -248,7 +251,7 @@ function aptForm(type, id) {
    <div class="row"><label style="flex:1">${_("City")}<input id="fCity" value="${esc(a.city || "")}"></label><label style="flex:2">${_("Address")}<input id="fAddr" value="${esc(a.address || "")}"></label></div>
    ${lt ? "" : `<div class="row"><label style="flex:1">${lab("CIN", _("Codice identificativo nazionale — from bdsr.ministeroturismo.gov.it"))}<input id="fCin" value="${esc(a.cin || "")}" placeholder="IT…"></label><label style="flex:1">${lab("CIR", _("Codice identificativo regionale — issued by your Region"))}<input id="fCir" value="${esc(a.cir || "")}"></label></div>`}
    ${lt ? `<div class="row"><label style="flex:1">${_("Rent")} €<input id="fRent" type="number" value="${a.rent ?? 0}"></label><label style="flex:1">${_("Utilities")} €<input id="fUtil" type="number" value="${a.utilities ?? 0}"></label><label style="flex:1">${_("Deposit")} €<input id="fDep" type="number" value="${a.deposit ?? 0}"></label><label style="flex:1">${lab(_("Due day"), _("Day of the month the rent is due"))}<input id="fDue" type="number" min="1" max="28" value="${a.due_day ?? 1}"></label></div>`
-     : `<div class="row"><label style="flex:1">${_("Check-in")}<input id="fIn" value="${esc(a.checkin || "15:00")}"></label><label style="flex:1">${_("Check-out")}<input id="fOut" value="${esc(a.checkout || "10:00")}"></label></div>
+     : `<div class="row"><label style="flex:1">${_("Check-in")}<input id="fIn" value="${esc(id ? a.checkin || "" : "15:00")}"></label><label style="flex:1">${_("Check-out")}<input id="fOut" value="${esc(id ? a.checkout || "" : "10:00")}"></label></div>
    <label>${lab(_("Access notes"), _("Shown to the guest after the ID check — door code, keys, Wi-Fi"))}<textarea id="fAcc" style="min-height:70px">${esc(a.access_notes || "")}</textarea></label>
    <label>${lab(_("Calendar URLs"), _("iCal export links from Airbnb / Booking.com, one per line — bookings are imported hourly"))}<textarea id="fIcal" style="min-height:60px" placeholder="https://www.airbnb.com/calendar/ical/…">${esc(a.ical_urls || "")}</textarea></label>
    <h4>${ic("tax")}${_("Tourist tax")}</h4>
@@ -267,10 +270,12 @@ function aptForm(type, id) {
     if (tabs) { ta.value = desc[dl] || ""; markDesc(dl); tabs.querySelectorAll("button").forEach(b => { b.onclick = () => showDesc(b.dataset.l); }); }
     // Ticking the box for an apartment that still has the app's general tax rule: start from the town's rule instead
     // (the page shows the rule to every visitor). The host sees what was filled in and can change it before saving.
+    // Only in the town itself: its rule is not the rule of the town next door. Changing the city asks again.
     const on = m.querySelector("#lOn"), town = D.town && D.town.tax;
-    if (on && town) on.onchange = () => {
-      const general = +v("#tRate") === 1.5 && [15, 16].includes(+v("#tAge")) && +v("#tMax") === 0 && !v("#tSF") && !v("#tST");
-      if (!on.checked || !general) return;
+    const general = () => +v("#tRate") === 1.5 && [15, 16].includes(+v("#tAge")) && +v("#tMax") === 0 && !v("#tSF") && !v("#tST");
+    const inTown = () => cityKey(v("#fCity")) === cityKey(D.town && D.town.name);
+    if (on && town) on.onchange = m.querySelector("#fCity").onchange = () => {
+      if (!on.checked || !general() || !inTown()) return;
       m.querySelector("#tRate").value = town.rate; m.querySelector("#tAge").value = town.exempt_under_age; m.querySelector("#tMax").value = town.max_nights;
       const note = m.querySelector("#lTaxNote"); note.hidden = false;
       note.innerHTML = `${ic("info")}<span>${_("Tourist tax above set to Levanto's rule for apartments: {rate} per person and night, first {n} nights, free under {age}. Check it before you save.", { rate: eur(town.rate), n: town.max_nights, age: town.exempt_under_age })}</span>`;
@@ -282,8 +287,12 @@ function aptForm(type, id) {
         Object.assign(body, { checkin: v("#fIn"), checkout: v("#fOut"), access_notes: v("#fAcc"), ical_urls: v("#fIcal"), cin: v("#fCin"), cir: v("#fCir"), tax_rules: JSON.stringify({ rate: +v("#tRate"), exempt_under_age: +v("#tAge"), max_nights: +v("#tMax"), seasons }), tax_per_night: +v("#tRate"), tax_min_age: +v("#tAge") - 1, comune_portal_id: v("#fCom") || null, istat_portal_id: v("#fIst") || null, auto_portal_filing: m.querySelector("#fAuto").checked ? 1 : 0 });
         desc[dl] = ta.value; const n = s => v(s) === "" ? null : +v(s), listed = m.querySelector("#lOn").checked;
         const stop = (msg, el) => { m.querySelector("#fErr").textContent = msg; if (el) el.focus(); };
-        if (listed && (v("#fCity") || "").trim().toLowerCase() !== "levanto") return stop(_(NOT_SHOWN.town), m.querySelector("#fCity"));
-        if (listed && !(v("#fCin") || "").trim()) return stop(_(NOT_SHOWN.cin), m.querySelector("#fCin"));
+        if (listed && !LISTING_TOWNS.includes(cityKey(v("#fCity")))) return stop(_(NOT_SHOWN.town), m.querySelector("#fCity"));
+        // a place let only by the month may be shown without a CIN; the form has no field for the shortest stay, so the stored one decides
+        if (listed && !(v("#fCin") || "").trim() && !(listingOf(a).min_nights >= LONG_STAY)) return stop(_(NOT_SHOWN.cin), m.querySelector("#fCin"));
+        // shown, in the town next door, tax fields untouched: the app's general rule is not that town's, so it is not
+        // stored as the host's own rule and the page shows none
+        if (listed && !inTown() && general()) body.tax_rules = "";
         for (const [fid, [min, max]] of Object.entries(LISTING_RANGE)) { const el = m.querySelector("#" + fid); if (!el.checkValidity()) return stop(_("{label}: enter a whole number from {min} to {max}", { label: el.closest("label").textContent.trim(), min, max }), el); }
         Object.assign(body, { listed: listed ? 1 : 0, listing: JSON.stringify({ area: v("#lArea"), sleeps: n("#lSleeps"), bedrooms: n("#lBed"), bathrooms: n("#lBath"), sqm: n("#lSqm"), beach_min: n("#lBeach"), station_min: n("#lStation"), price_from: n("#lPrice"), features: [...m.querySelectorAll("[data-feat]:checked")].map(x => x.dataset.feat), desc }) }); }
       try { await api(id ? `/owner/apartments/${id}` : "/owner/apartments", { method: id ? "PUT" : "POST", body }); m.remove(); toast(_("Saved")); reload(); } catch (e) { m.querySelector("#fErr").textContent = _(e.message); }

@@ -1,17 +1,19 @@
 #!/usr/bin/env node
 /**
- * A static copy of the Levanto start page, for GitHub Pages or any other static host:
+ * A static copy of the Levanto pages, for GitHub Pages or any other static host:
  *
  *   node scripts/build-pages.js --base https://<user>.github.io/<repo>/ [--out _site] [--app https://<where the app runs>]
  *
- * What goes in: the page in its four languages, one folder each (it/, en/, de/, fr/), written the way the server
- * writes them (src/startPage.js); the site's own address as an English page that sends visitors on to their language;
- * the sample apartments as apartments.json instead of the API; the stylesheets, scripts and pictures; and the
- * privacy notice for guests. Nothing else: the source code, the tests, the legal records and the data stay out.
+ * What goes in: the start page for guests in its four languages, one folder each (it/, en/, de/, fr/), and the page
+ * for hosts below each (it/for-hosts/, ...), written the way the server writes them (src/startPage.js); the site's own
+ * address as an English page that sends visitors on to their language; the sample apartments with their photos as
+ * apartments.json instead of the API; the stylesheets, scripts and pictures; and the privacy notice for guests.
+ * Nothing else: the source code, the tests, the legal records and the data stay out.
  *
- * What a static copy cannot do: there is no server behind it, so nothing is stored or sent. The sample apartments
- * show "This is an example" instead of the request form, and a note above the list says so. The host app is linked
- * only when --app (or APP_URL) names the address where the app runs; without it those links are left out.
+ * What a static copy can and cannot do: booking works, as it only opens the hosts' booking page with the dates and
+ * the guests. There is no server behind the copy, so nothing is stored or sent: an apartment without a booking page
+ * shows "Preview" instead of the request form. The host app is linked only when --app (or APP_URL) names the
+ * address where the app runs; without it those links are left out.
  * Like the page itself, the copy loads nothing from other sites (no fonts either: it uses those on the visitor's
  * device). Where an older page still names the Google fonts (the privacy notice), they are taken out.
  */
@@ -63,12 +65,13 @@ const { LANGS, TOWN, publicApartment } = await import("../src/listing.js");
 const { seedIfEmpty } = await import("../src/seed.js");
 const { listedApartments } = await import("../src/routes/public.js");
 const { db } = await import("../src/db.js");
-const { readTexts, renderStartPage } = await import("../src/startPage.js");
+const { PAGES, readTexts, renderStartPage } = await import("../src/startPage.js");
 
 const log = console.log; console.log = () => {}; // seeding announces the demo login, which means nothing here
 try { seedIfEmpty(); } finally { console.log = log; }
 const local = p => (typeof p === "string" && p.startsWith("/") && !p.startsWith("//") ? SITE + p.slice(1) : p);
-const apartments = listedApartments().filter(a => a.sample).map(publicApartment).map(a => ({ ...a, photo: local(a.photo) }));
+const apartments = listedApartments().filter(a => a.sample).map(publicApartment)
+  .map(a => ({ ...a, photo: local(a.photo), ...(a.photos ? { photos: a.photos.map(ph => ({ ...ph, src: local(ph.src) })) } : {}) }));
 db.close();
 fs.rmSync(tmp, { recursive: true, force: true });
 const { LEVANTO_APARTMENTS } = await import("../src/levantoDemo.js");
@@ -82,19 +85,20 @@ function staticPage(html, lang, isRoot) {
     .replace('<meta charset="utf-8">', `<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${STATIC_CSP}"><meta name="referrer" content="same-origin">`)
     .replace(/<html lang="([a-z]{2})"/, m => `${m} data-static="${SITE}"${isRoot ? " data-static-root" : ""}`)
     // the host app: where it runs, or left out (links do not nest, so each ends at the next </a>)
-    .replace(/<a\b[^>]*\shref="\/(host|tenant-login)"[^>]*>[\s\S]*?<\/a>/g, (tag, to) => (APP ? tag.replace(`href="/${to}"`, `href="${APP}/${to}"`) : ""))
-    .replace(' data-i18n="static_note" hidden>', ' data-i18n="static_note">');
-  // every other address on this site: the language switch to its folders, the rest below the site's own path
+    .replace(/<a\b[^>]*\shref="\/(host|tenant-login)"[^>]*>[\s\S]*?<\/a>/g, (tag, to) => (APP ? tag.replace(`href="/${to}"`, `href="${APP}/${to}"`) : ""));
+  // every other address on this site: the two pages to the folder of their language (/?lang=de#apartments becomes
+  // de/#apartments, /for-hosts?lang=de becomes de/for-hosts/), the rest below the site's own path
   s = s.replace(/(\s(?:href|src))="(\/(?!\/)[^"]*)"/g, (_, attr, p) => {
-    const l = /^\/\?lang=([a-z]{2})$/.exec(p);
-    if (l) return `${attr}="${SITE}${l[1]}/"`;
-    if (p === "/") return `${attr}="${SITE}${lang}/"`;
+    const page = /^\/(for-hosts)?(?:\?lang=([a-z]{2}))?(#[^"]*)?$/.exec(p);
+    if (page) return `${attr}="${SITE}${page[2] || lang}/${page[1] ? "for-hosts/" : ""}${page[3] || ""}"`;
     return `${attr}="${SITE}${p.slice(1)}"`;
   });
-  const left = [...s.matchAll(/\s(?:href|src)="(\/[^"]*)"/g)].map(m => m[1]).filter(p => !p.startsWith(SITE));
+  // a picture in several sizes names them in one attribute: "/a.webp 1500w, /b.webp 2700w"
+  s = s.replace(/(\ssrcset=")([^"]*)"/g, (_, start, list) => `${start}${list.split(",").map(c => c.trim().replace(/^\/(?!\/)/, SITE)).join(", ")}"`);
+  const left = [...s.matchAll(/\s(?:href|src)="(\/[^"]*)"/g)].map(m => m[1])
+    .concat([...s.matchAll(/\ssrcset="([^"]*)"/g)].flatMap(m => m[1].split(",").map(c => c.trim().split(/\s+/)[0]))).filter(p => !p.startsWith(SITE));
   if (left.length) throw new Error(`${lang}: addresses outside the site: ${left.join(", ")}`);
   if (/fonts\.googleapis|fonts\.gstatic|\/api\//.test(s)) throw new Error(`${lang}: the page still calls a server`);
-  if (s.includes('data-i18n="static_note" hidden')) throw new Error("the note about the static copy was not shown");
   return s;
 }
 
@@ -106,10 +110,15 @@ const copy = (rel, change) => {
 };
 
 fs.rmSync(OUT, { recursive: true, force: true });
-const template = fs.readFileSync(path.join(PUB, "levanto.html"), "utf8");
+const template = fs.readFileSync(path.join(PUB, PAGES.start.file), "utf8"), hostsTemplate = fs.readFileSync(path.join(PUB, PAGES.hosts.file), "utf8");
 const texts = readTexts();
 const pageOptions = { address: l => `${BASE}${l}/`, home: BASE };
-for (const lang of LANGS) write(`${lang}/index.html`, staticPage(renderStartPage(template, texts, lang, BASE, pageOptions), lang, false));
+// the page for hosts has no address without a language: search engines are given the English one as the default
+const hostsOptions = { page: "hosts", address: l => `${BASE}${l}/for-hosts/`, home: `${BASE}en/for-hosts/` };
+for (const lang of LANGS) {
+  write(`${lang}/index.html`, staticPage(renderStartPage(template, texts, lang, BASE, pageOptions), lang, false));
+  write(`${lang}/for-hosts/index.html`, staticPage(renderStartPage(hostsTemplate, texts, lang, BASE, hostsOptions), lang, false));
+}
 write("index.html", staticPage(renderStartPage(template, texts, "en", BASE, pageOptions), "en", true));
 write("apartments.json", JSON.stringify({ town: TOWN, sample_requests: false, apartments }));
 for (const f of ["app.css", "levanto.css", "levanto.js", "levanto-i18n.js", "img/levanto"]) copy(f);
@@ -118,7 +127,7 @@ write(".nojekyll", ""); // serve the files as they are
 
 // every file the pages and the list point to is in the copy
 const missing = new Set();
-for (const page of ["index.html", ...LANGS.map(l => `${l}/index.html`)]) {
+for (const page of ["index.html", ...LANGS.flatMap(l => [`${l}/index.html`, `${l}/for-hosts/index.html`])]) {
   const html = fs.readFileSync(path.join(OUT, page), "utf8");
   for (const m of html.matchAll(/\s(?:href|src)="([^"#?]*)(?:[?#][^"]*)?"/g)) {
     if (!m[1].startsWith(SITE)) continue;
@@ -126,11 +135,13 @@ for (const page of ["index.html", ...LANGS.map(l => `${l}/index.html`)]) {
     if (!fs.existsSync(path.join(OUT, rel.endsWith("/") || rel === "" ? rel + "index.html" : rel))) missing.add(m[1]);
   }
 }
-for (const a of apartments) if (a.photo && a.photo.startsWith(SITE) && !fs.existsSync(path.join(OUT, a.photo.slice(SITE.length)))) missing.add(a.photo);
+for (const a of apartments) for (const src of [a.photo, ...(a.photos || []).map(ph => ph.src)]) {
+  if (src && src.startsWith(SITE) && !fs.existsSync(path.join(OUT, src.slice(SITE.length)))) missing.add(src);
+}
 if (missing.size) throw new Error(`missing in the copy: ${[...missing].join(", ")}`);
 
 const files = [];
 const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else files.push(p); } };
 walk(OUT);
 const kb = Math.round(files.reduce((n, f) => n + fs.statSync(f).size, 0) / 1024);
-console.log(`Static copy of the Levanto page for ${BASE}: ${files.length} files, ${kb} KB, in ${path.relative(process.cwd(), OUT) || "."}${APP ? `; host app at ${APP}` : "; no host app linked"}`);
+console.log(`Static copy of the Levanto pages for ${BASE}: ${files.length} files, ${kb} KB, in ${path.relative(process.cwd(), OUT) || "."}${APP ? `; host app at ${APP}` : "; no host app linked"}`);

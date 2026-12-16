@@ -1,5 +1,8 @@
-/* Levanto start page: language switch, the apartments from /api/public/apartments, and the dialog with the
-   apartment details and the booking-request form. Plain browser script: no framework, no build step.
+/* Levanto start page, for guests: language switch, the apartments from /api/public/apartments with their photos,
+   the booking form, and the dialog with the details of one apartment. An apartment with a booking page of its
+   hosts (booking_url) is booked there: the page only asks for dates and guests and opens that page with them.
+   An apartment without one takes a booking request, sent to its host. Plain browser script: no framework, no
+   build step.
    The texts live in levanto-i18n.js. The server writes those of the visitor's language into the page before it
    sends it (src/startPage.js); levanto.html itself carries the English ones as the fallback.
    The static copy of the page (scripts/build-pages.js, e.g. on GitHub Pages) has no server behind it. It marks <html>
@@ -11,8 +14,12 @@
   const LANGS = ["it", "en", "de", "fr"];
   const LOCALE = { it: "it-IT", en: "en-GB", de: "de-DE", fr: "fr-FR" };
   const MAX_NIGHTS = 90, MAX_AHEAD_DAYS = 730; // the server applies the same limits (src/listing.js)
+  /** The longest stay a request can cover: a place with a shortest stay (let by the month) takes requests for a year. */
+  const mostNights = a => (a && a.min_nights >= 30 ? 365 : MAX_NIGHTS);
   const EMAIL = /^[^\s@<>"',;:\\()[\]]+@[^\s@<>"',;:\\()[\]]+\.[a-z]{2,}$/i;
   const SITE = document.documentElement.dataset.static ?? null; // the static copy's own path, e.g. "/soggiorno/"; null on the server
+  const BOOK_LOCALE = { it: "it_IT", en: "en_GB", de: "de_DE", fr: "fr_FR" }; // the booking page wants the full name, or it picks a language itself
+  const calm = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : { matches: false };
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const icon = (name, cls = "") => `<svg class="ic${cls ? " " + cls : ""}" aria-hidden="true"><use href="#i-${name}"></use></svg>`;
@@ -20,8 +27,9 @@
   /**
    * apts: null while loading, then the list. sampleRequests: whether a request to a sample apartment is passed on.
    * open: the apartment shown in the dialog; openSeq counts openings and closings, so that an answer that arrives
-   * late knows whether its dialog is still the one on screen. keep: what the visitor typed, for the next apartment;
-   * drafts: the message written to each apartment. flash: a note above the list.
+   * late knows whether its dialog is still the one on screen. keep: what the visitor typed (dates, guests, name),
+   * shared by the booking form, the dialog and the next apartment; drafts: the message written to each apartment.
+   * flash: a note above the list.
    */
   const state = { lang: "en", apts: null, failed: false, loading: false, sampleRequests: false, open: null, openSeq: 0, opener: null, keep: {}, drafts: {}, sent: null, busy: false, flash: null };
 
@@ -86,8 +94,10 @@
     document.querySelectorAll("#langs a[data-lang]").forEach(a => { if (a.dataset.lang === state.lang) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current"); });
     const privacy = (SITE ?? "/") + "legal/privacy-guest.html?lang=" + state.lang;
     $("privacyLink").href = privacy; $("rqPrivacy").href = privacy;
+    $("hostsLink").href = SITE !== null ? `${SITE}${state.lang}/for-hosts/` : `/for-hosts?lang=${state.lang}`;
+    for (const f of Object.values(FORMS)) { $(f.done).textContent = ""; bookError(f, null); } // the link there names the old language
     renderApts(); renderFlash();
-    if (state.open) { renderDialogApt(); fillGuests(state.open); updateStay(); if (!$("reqDone").hidden) renderDone(); }
+    if (state.open) { renderDialogApt(true); fillGuests(state.open); updateStay(); bookStay(FORMS.dlg); if (!$("reqDone").hidden) renderDone(); }
   }
   function chooseLang(l) {
     if (!LANGS.includes(l)) return;
@@ -106,13 +116,24 @@
   };
   const descHtml = a => { const d = descOf(a); return d.text ? `<p class="desc"${d.lang ? ` lang="${d.lang}"` : ""}>${esc(d.text)}</p>` : ""; };
   const areaOf = a => (a.area ? t("area_" + a.area) : "");
-  /** A sample apartment takes requests only where the server passes them on (a local installation, see cfg.demoRequests). */
-  const canAsk = a => !a.sample || state.sampleRequests;
+  /** Where it is, for the label on the photo: the town next door by name (unless the place is named after it), else the part of Levanto. */
+  const placeOf = a => (a.town ? (a.name.toLowerCase().includes(a.town.toLowerCase()) ? "" : a.town) : areaOf(a));
+  /** Booked on the hosts' own booking page: the address comes from the server (src/listing.js). */
+  const bookable = a => !!a && typeof a.booking_url === "string" && a.booking_url.startsWith("https://");
+  /** Asked for on the hosts' own contact page (their flat let by the month): the address comes from the server too. */
+  const contactable = a => !!a && !bookable(a) && typeof a.contact_url === "string" && a.contact_url.startsWith("https://");
+  /** Without either an apartment takes requests here; a sample one only where the server passes them on (a local installation, see cfg.demoRequests). */
+  const canAsk = a => !bookable(a) && !contactable(a) && (!a.sample || state.sampleRequests);
+  /** A sample that is only a preview: nothing can be booked or asked. With a booking or contact page it is the hosts' real offer. */
+  const preview = a => !!a.sample && !bookable(a) && !contactable(a);
+  /** What the button of a card and the dialog lead to: "book" | "contact" | "ask" | "" (details only). */
+  const wayOf = a => (bookable(a) ? "book" : contactable(a) ? "contact" : canAsk(a) ? "ask" : "");
   const facts = a => [
     a.sleeps ? ["users", tn("sleeps", a.sleeps)] : null,
     a.bedrooms != null ? ["bed", a.bedrooms === 0 ? t("studio") : tn("bedrooms", a.bedrooms)] : null,
     a.bathrooms ? ["bath", tn("bathrooms", a.bathrooms)] : null,
     a.sqm ? ["area", `${a.sqm} m²`] : null,
+    a.min_nights ? ["cal", t("min_nights", { n: a.min_nights })] : null,
   ].filter(Boolean);
   const dists = a => [
     a.beach_min != null ? ["beach", a.beach_min === 0 ? t("beach_0") : t("beach_min", { n: a.beach_min })] : null,
@@ -123,7 +144,7 @@
    * The card shows figures beside their symbols ("4", "2", "1 min") instead of sentences: the words stay for screen
    * readers and appear on hover. Each feature is a symbol of its own (the dialog names them in full).
    */
-  const FEATURE_ICON = {"sea_view": "f-sea", "balcony": "f-balcony", "terrace": "f-terrace", "garden": "f-garden", "wifi": "f-wifi", "ac": "f-ac", "washer": "f-washer", "dishwasher": "f-dish", "parking": "f-parking", "lift": "f-lift", "bike_storage": "bike", "board_storage": "board", "family": "f-family", "pets": "f-pets"};
+  const FEATURE_ICON = {"sea_view": "f-sea", "pool": "f-pool", "balcony": "f-balcony", "terrace": "f-terrace", "garden": "f-garden", "wifi": "f-wifi", "ac": "f-ac", "washer": "f-washer", "dishwasher": "f-dish", "parking": "f-parking", "lift": "f-lift", "bike_storage": "bike", "board_storage": "board", "family": "f-family", "pets": "f-pets"};
   const featIcon = f => icon(FEATURE_ICON[f] || "check");
   const near = (min, zero, words) => (min === 0 ? [t(zero), t(zero)] : [t("min_n", { n: min }), t(words, { n: min })]);
   const specs = a => [
@@ -133,31 +154,84 @@
     a.sqm ? ["area", `${a.sqm} m²`, `${a.sqm} m²`] : null,
     a.beach_min != null ? ["beach", ...near(a.beach_min, "beach_0", "beach_min")] : null,
     a.station_min != null ? ["train", ...near(a.station_min, "station_0", "station_min")] : null,
+    a.min_nights ? ["cal", `${a.min_nights}+`, t("min_nights", { n: a.min_nights })] : null,
   ].filter(Boolean);
   const spec = ([i, short, words]) => (short === words ? `<li>${icon(i)}<span>${esc(short)}</span></li>`
     : `<li data-tip="${esc(words)}">${icon(i)}<span aria-hidden="true">${esc(short)}</span><span class="sr-only">${esc(words)}</span></li>`);
   const amenities = feats => `<ul class="amen" aria-label="${esc(t("d_features"))}">${feats.map(f => `<li data-tip="${esc(t("f_" + f))}">${featIcon(f)}<span class="sr-only">${esc(t("f_" + f))}</span></li>`).join("")}</ul>`;
   const price = a => (a.price_from ? `<span class="price">${esc(t("price_from")).replace("{price}", `<b>${esc(money(a.price_from))}</b>`)}</span>` : "");
-  const tags = a => `<span class="tags">${a.area ? `<span class="chip on-photo">${icon("pin", "sm")}${esc(areaOf(a))}</span>` : ""}${a.sample ? `<span class="chip sample">${esc(t("example"))}</span>` : ""}</span>`;
+  const tags = a => `<span class="tags">${placeOf(a) ? `<span class="chip on-photo">${icon("pin", "sm")}${esc(placeOf(a))}</span>` : ""}${a.min_nights ? `<span class="chip on-photo">${icon("cal", "sm")}${esc(t("min_nights", { n: a.min_nights }))}</span>` : ""}${preview(a) ? `<span class="chip sample">${esc(t("example"))}</span>` : ""}</span>`;
   const codes = a => [a.cin ? `<b>CIN</b> <span>${esc(a.cin)}</span>` : "", a.cir ? `<b>CITRA</b> <span>${esc(a.cir)}</span>` : ""].filter(Boolean).join("<br>");
 
+  /* ---------- photos: a strip per apartment that moves photo by photo (swipe, the arrows, the arrow keys) ---------- */
+  const shots = a => (Array.isArray(a.photos) && a.photos.length ? a.photos.filter(p => p && typeof p.src === "string" && p.src) : a.photo ? [{ src: a.photo }] : []);
+  const shotAlt = (a, p) => (p.kind && T.en["pk_" + p.kind] ? t("ph_alt", { name: a.name, kind: t("pk_" + p.kind) }) : t("photo_alt", { name: a.name }));
+  /**
+   * The photos with their arrows and count. On a card they are for mouse and touch only, like the card's picture
+   * always was: keyboard and screen reader get the same photos in the dialog, where each has its text, the arrows
+   * are buttons with names and the strip takes the arrow keys.
+   */
+  function photos(a, inDialog) {
+    const list = shots(a), n = list.length;
+    if (!n) return inDialog ? `<div class="ph">${icon("home")}</div>` : `<div class="ph" data-open="${a.id}" aria-hidden="true"><span class="none">${icon("home")}</span></div>`;
+    // only the first photo has its address from the start: a browser fetches "lazy" pictures far to the side of the
+    // one on screen, which would be all eight of every card; warm() gives the others theirs when they are near
+    const imgs = list.map((p, i) => `<img ${i ? "data-src" : "src"}="${esc(p.src)}" alt="${inDialog ? esc(shotAlt(a, p)) : ""}"${i || inDialog ? "" : ' loading="lazy"'} width="1200" height="800">`).join("");
+    const arrow = (dir, name) => `<button type="button" class="shot-nav ${dir < 0 ? "prev" : "next"}" data-shot="${dir}"${dir < 0 ? ' aria-disabled="true"' : ""}${inDialog ? ` aria-label="${esc(name)}"` : ' tabindex="-1" aria-hidden="true"'}>${dir < 0 ? icon("chev-l") : icon("chev-r")}</button>`;
+    const more = n > 1 ? `${arrow(-1, t("ph_prev"))}${arrow(1, t("ph_next"))}<span class="shot-count" aria-hidden="true">1 / ${n}</span>${inDialog ? '<span class="sr-only" role="status"></span>' : ""}` : "";
+    return (inDialog
+      ? `<div class="ph shots"${n > 1 ? ` tabindex="0" role="group" aria-label="${esc(t("ph_all", { name: a.name }))}"` : ""}>${imgs}</div>`
+      : `<div class="ph shots" data-open="${a.id}" tabindex="-1" aria-hidden="true">${imgs}</div>`) + more;
+  }
+  const stripOf = el => (el && el.closest(".phw") ? el.closest(".phw").querySelector(".shots") : null);
+  const shotAt = strip => Math.round(strip.scrollLeft / (strip.clientWidth || 1));
+  /** Where a strip is heading: while it still glides to a photo, the next press of an arrow counts from that photo. */
+  const going = new WeakMap();
+  const shotAim = strip => (going.has(strip) ? going.get(strip).to : shotAt(strip));
+  /** Fetches the photo at i and its neighbours (one back, two ahead), so that the next ones are there before they are shown. */
+  function warm(strip, i) { [...strip.children].slice(Math.max(i - 1, 0), i + 3).forEach(im => { if (im.dataset.src) { im.src = im.dataset.src; delete im.dataset.src; } }); }
+  function showShot(strip, i, atOnce) {
+    i = Math.min(Math.max(i, 0), strip.children.length - 1);
+    warm(strip, i);
+    if (going.has(strip)) clearTimeout(going.get(strip).timer);
+    going.set(strip, { to: i, timer: setTimeout(() => going.delete(strip), 700) });
+    strip.scrollTo({ left: i * strip.clientWidth, behavior: atOnce || calm.matches ? "auto" : "smooth" });
+  }
+  /** After a strip has moved: the count, the arrows and, in the dialog, the line that is read out. */
+  function shotMoved(strip) {
+    const i = shotAt(strip), n = strip.children.length, box = strip.parentElement;
+    if (strip.dataset.at === String(i) || i < 0 || i >= n) return;
+    strip.dataset.at = String(i);
+    warm(strip, i);
+    const count = box.querySelector(".shot-count"); if (count) count.textContent = `${i + 1} / ${n}`;
+    box.querySelectorAll(".shot-nav").forEach(b => { if (+b.dataset.shot < 0 ? i === 0 : i === n - 1) b.setAttribute("aria-disabled", "true"); else b.removeAttribute("aria-disabled"); });
+    // read out where the strip arrives, not every photo a jump passes on the way
+    const said = box.querySelector('[role="status"]'), g = going.get(strip);
+    if (said && (!g || g.to === i)) said.textContent = `${t("ph_of", { i: i + 1, n })}. ${strip.children[i].alt}`;
+  }
+  function onArrow(e) {
+    const b = e.target.closest(".shot-nav"); if (!b) return false;
+    const strip = stripOf(b);
+    if (strip && b.getAttribute("aria-disabled") !== "true") showShot(strip, shotAim(strip) + +b.dataset.shot);
+    return true;
+  }
+
   function card(a) {
-    const feats = a.features || [], ask = canAsk(a);
-    // The picture opens the dialog for the mouse only; keyboard and screen reader use the button below, which is
-    // described by the apartment's name. The labels on the picture stay outside the hidden picture button.
+    const feats = a.features || [];
+    // The photos open the dialog for the mouse only; keyboard and screen reader use the button below, which is
+    // described by the apartment's name. The labels on the photo stay outside the hidden strip.
     // The description is left to the dialog; the CIN stays on the card, as every advert must show it.
+    const way = wayOf(a), label = way === "book" ? t("details_book") : way === "contact" ? t("details_contact") : way === "ask" ? t("details_btn") : t("details_only");
     return `<article class="apt-card" id="apt-${a.id}">
-      <div class="phw"><button type="button" class="ph" data-open="${a.id}" tabindex="-1" aria-hidden="true">${a.photo ? `<img src="${esc(a.photo)}" alt="" loading="lazy" width="800" height="600">` : `<span class="none">${icon("home")}</span>`}</button>${tags(a)}</div>
+      <div class="phw">${photos(a, false)}${tags(a)}</div>
       <div class="b">
         <div class="head"><h3 id="apt-${a.id}-n">${esc(a.name)}</h3>${price(a)}</div>
         ${(sp => `<ul class="specs${sp.length <= 4 ? " short" : ""}">${sp.map(spec).join("")}</ul>`)(specs(a))}
         ${feats.length ? amenities(feats) : ""}
-        <div class="foot"><span class="code">${codes(a)}</span><button type="button" class="btn" data-open="${a.id}" aria-describedby="apt-${a.id}-n">${esc(t(ask ? "details_btn" : "details_only"))}${icon("next")}</button></div>
+        <div class="foot"><span class="code">${codes(a)}</span><button type="button" class="btn" data-open="${a.id}" aria-describedby="apt-${a.id}-n">${esc(label)}${icon("next")}</button></div>
       </div>
     </article>`;
   }
-  const hostTile = () => `<article class="apt-card host-tile"><span class="ico">${icon("home", "lg")}</span><h3>${esc(t("tile_t"))}</h3><a class="btn ghost" href="#hosts">${esc(t("tile_btn"))}${icon("next")}</a></article>`;
-
   function renderApts() {
     const box = $("apts"), note = $("aptsNote");
     box.setAttribute("aria-busy", String(state.loading));
@@ -169,11 +243,16 @@
     }
     if (!state.apts) return; // still loading: the placeholders from the HTML stay
     box.innerHTML = state.apts.length
-      ? state.apts.map(card).join("") + hostTile()
-      : `<div class="apts-msg"><span class="ico">${icon("home", "lg")}</span><p><b>${esc(t("apts_empty_t"))}</b><br>${esc(t("apts_empty_p"))}</p><a class="btn ghost" href="#hosts">${esc(t("tile_btn"))}${icon("next")}</a></div>`;
-    const samples = state.apts.filter(a => a.sample).length, all = samples === state.apts.length;
+      ? state.apts.map(card).join("")
+      : `<div class="apts-msg"><span class="ico">${icon("home", "lg")}</span><p><b>${esc(t("apts_empty_t"))}</b></p></div>`;
+    const samples = state.apts.filter(preview).length, all = samples === state.apts.length;
     note.hidden = !samples;
     note.textContent = samples ? t(all ? "apts_sample_all" : "apts_sample_some") : "";
+    // the booking form and the links to it are there once an apartment can be booked
+    const any = state.apts.some(bookable);
+    $("book").hidden = !any;
+    document.querySelectorAll("[data-book-link]").forEach(el => { el.hidden = !any; });
+    fillBand();
   }
   async function loadApts() {
     state.loading = true; $("apts").setAttribute("aria-busy", "true");
@@ -191,6 +270,9 @@
     const n = state.apts ? state.apts.length : 0;
     $("aptsStatus").textContent = state.failed ? t("apts_error") : n ? tn("apts_count", n) : t("apts_empty_t");
     syncFromHash();
+    // a link to the booking form: the form is there only now, so the browser could not go to it by itself
+    if (location.hash === "#book" && !$("book").hidden && !state.jumped) $("book").scrollIntoView();
+    state.jumped = true;
   }
   /** "Try again": the message stays, with the button switched off, until the answer is there. */
   async function retry() {
@@ -207,7 +289,7 @@
     box.hidden = !f; if (!f) { box.textContent = ""; return; }
     if (f.kind === "gone") box.textContent = t("e_apartment");
     else if (f.kind === "sent") box.textContent = `${t("rd_title")}. ${summary(f.sent)} ${t("rd_next", { email: f.sent.email })}`;
-    else box.textContent = `${f.apt}: ${errorText(f.code, f.sleeps)}`;
+    else box.textContent = `${f.apt}: ${errorText(f.code, f.of)}`;
   }
 
   /* ---------- tourist tax, as the host's rule describes it (mirrors src/tax.js) ---------- */
@@ -248,48 +330,146 @@
   const addDays = (iso, n) => new Date(Date.parse(iso + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10);
   const nightsBetween = (a, b) => Math.round((Date.parse(b + "T00:00:00Z") - Date.parse(a + "T00:00:00Z")) / 864e5);
 
-  /* ---------- dialog: apartment details on the left, request form on the right ---------- */
-  const PANELS = ["reqForm", "reqNo", "reqDone"];
+  /* ---------- dialog: apartment details on the left; on the right the dates for the booking page, or the request form ---------- */
+  const PANELS = ["bookForm", "reqForm", "reqAsk", "reqNo", "reqDone"];
+  /** The panel beside an apartment: the dates for the booking page, the hosts' contact page, the request form, or the note that it is a preview. */
+  const panelOf = a => ({ book: "bookForm", contact: "reqAsk", ask: "reqForm" })[wayOf(a)] || "reqNo";
   const showPanel = id => { for (const p of PANELS) $(p).hidden = p !== id; };
-  function renderDialogApt() {
+  /** `stay`: the dialog is written again (another language): the photo on screen stays the one shown. */
+  function renderDialogApt(stay) {
     const a = state.open; if (!a) return;
-    const feats = a.features || [], tax = taxText(a), ask = canAsk(a);
+    const feats = a.features || [], tax = taxText(a), ask = canAsk(a), way = wayOf(a);
+    const jumpText = way === "book" ? t("nav_book") : way === "contact" ? t("ct_title") : t("rq_title");
+    const before = stay ? $("reqApt").querySelector(".shots") : null, at = before ? shotAt(before) : 0;
     const row = (ico, label, value, mono) => `<span>${icon(ico)}${esc(label)}</span><span${mono ? ' class="mono"' : ""}>${esc(value)}</span>`;
     const good = [
       a.checkin ? row("clock", t("d_checkin"), a.checkin) : "", a.checkout ? row("clock", t("d_checkout"), a.checkout) : "",
       tax ? row("tax", t("d_tax"), tax) : "", a.cin ? row("shield", "CIN", a.cin, true) : "", a.cir ? row("shield", "CITRA", a.cir, true) : "",
     ].join("");
     $("reqApt").innerHTML = `
-      <div class="ph">${a.photo ? `<img src="${esc(a.photo)}" alt="${esc(t("photo_alt", { name: a.name }))}" width="800" height="600">` : icon("home")}${tags(a)}</div>
+      <div class="phw">${photos(a, true)}${tags(a)}</div>
       <div class="b">
         <div class="head"><h2 id="reqName">${esc(a.name)}</h2>${price(a)}</div>
         <ul class="facts">${li(facts(a))}${li(dists(a))}</ul>
-        ${ask ? `<button type="button" class="btn jump" id="reqJump">${esc(t("rq_title"))}${icon("next")}</button>` : ""}
+        ${way ? `<button type="button" class="btn jump" id="reqJump">${esc(jumpText)}${icon("next")}</button>` : ""}
         ${descHtml(a)}
         ${feats.length ? `<div><h3>${esc(t("d_features"))}</h3><ul class="chips">${feats.map(f => `<li class="chip">${featIcon(f)}${esc(t("f_" + f))}</li>`).join("")}</ul></div>` : ""}
         ${good ? `<div><h3>${esc(t("d_good"))}</h3><div class="kv">${good}</div></div>` : ""}
       </div>`;
     $("reqSample").hidden = !(a.sample && ask);
+    // the hosts' contact page: what the visitor asks for there, and the link itself
+    $("ctText").textContent = way === "contact" ? [a.min_nights ? t("ct_min", { n: a.min_nights }) : "", t("ct_p")].filter(Boolean).join(" ") : "";
+    if (way === "contact") $("ctGo").href = a.contact_url; else $("ctGo").removeAttribute("href");
     const jump = $("reqJump");
     if (jump) jump.onclick = () => { const p = PANELS.map($).find(el => !el.hidden); if (p) p.scrollIntoView({ block: "start" }); };
+    const strip = $("reqApt").querySelector(".shots");
+    if (strip) { if (at) { showShot(strip, at, true); shotMoved(strip); } else warm(strip, 0); }
   }
   function fillGuests(a) {
-    const sel = $("rqPax"), max = a.sleeps || 16, cur = Math.min(+sel.value || state.keep.pax || Math.min(2, max), max);
+    const k = state.keep, sel = $("rqPax"), max = a.sleeps || 16, cur = Math.min(+sel.value || k.pax || (+k.adults || 0) + (+k.children || 0) || Math.min(2, max), max);
     sel.innerHTML = Array.from({ length: max }, (_, i) => `<option value="${i + 1}"${i + 1 === cur ? " selected" : ""}>${esc(tn("guests", i + 1))}</option>`).join("");
   }
   function updateStay() {
     const a = state.open, from = $("rqFrom").value, to = $("rqTo").value, box = $("rqStay");
-    if (from) $("rqTo").min = addDays(from, 1);
+    if (isIso(from)) $("rqTo").min = addDays(from, 1);
     if (!a || !isIso(from) || !isIso(to) || to <= from) { box.hidden = true; return; }
     const n = nightsBetween(from, to), pax = +$("rqPax").value || 1, tax = taxFor(a, from, n, pax);
     box.hidden = false;
     box.innerHTML = `<b>${esc(tn("nights", n))} · ${esc(tn("guests", pax))}</b>${tax > 0 ? `<span>${esc(t("stay_tax", { amount: money(tax, 2) }))}</span>` : ""}`;
   }
 
-  /* ---------- the request form ---------- */
-  const FIELD = { name: "rqName", email: "rqEmail", dates: "rqFrom", past: "rqFrom", order: "rqTo", too_long: "rqTo", pax: "rqPax", consent: "rqOk" };
-  const CODES = ["name", "email", "dates", "past", "order", "too_long", "pax", "consent", "apartment", "slow", "limit", "busy", "network"];
-  const errorText = (code, sleeps) => t("e_" + (CODES.includes(code) ? code : "generic"), { n: sleeps || 16, max: MAX_NIGHTS });
+  /* ---------- booking: dates and guests, then on to the hosts' booking page ---------- */
+  /** The same form twice: the band on the page (with a choice of apartment) and the one in the dialog of an apartment. */
+  const FORMS = {
+    band: { form: "bkForm", apt: "bkApt", from: "bkFrom", to: "bkTo", adults: "bkAdults", children: "bkChildren", err: "bkErr", done: "bkDone" },
+    dlg: { form: "bookForm", from: "bdFrom", to: "bdTo", adults: "bdAdults", children: "bdChildren", stay: "bdStay", err: "bdErr", done: "bdDone" },
+  };
+  const aptOf = f => (f.apt ? (state.apts || []).find(a => a.id === +$(f.apt).value && bookable(a)) : bookable(state.open) && state.open) || null;
+  /** Adults 1 to n and children 0 to n - 1 for an apartment that sleeps n; before one is chosen, for the largest. */
+  function fillParty(f) {
+    const a = aptOf(f), k = state.keep, max = a ? a.sleeps || 16 : Math.max(2, ...(state.apts || []).filter(bookable).map(x => x.sleeps || 16));
+    const opts = (from, to, cur) => Array.from({ length: to - from + 1 }, (_, i) => `<option${from + i === cur ? " selected" : ""}>${from + i}</option>`).join("");
+    $(f.adults).innerHTML = opts(1, max, Math.min(Math.max(+k.adults || 2, 1), max));
+    $(f.children).innerHTML = opts(0, max - 1, Math.min(Math.max(+k.children || 0, 0), max - 1));
+  }
+  /** Dates and guests as the visitor last gave them, here or in the other form. */
+  function fillBook(f) {
+    const k = state.keep, today = todayIso(), from = $(f.from), to = $(f.to);
+    from.min = today; from.max = addDays(today, MAX_AHEAD_DAYS);
+    // only dates that are dates: a field can hand over a year of five digits, which no calculation takes
+    from.value = isIso(k.from_date) && k.from_date >= today ? k.from_date : "";
+    to.value = from.value && isIso(k.to_date) ? k.to_date : "";
+    to.min = addDays(from.value || today, 1);
+    fillParty(f); bookStay(f);
+  }
+  /** The band's list of apartments, with the one chosen kept. */
+  function fillBand() {
+    const sel = $("bkApt"), cur = sel.value;
+    sel.innerHTML = `<option value="" data-i18n="bk_choose">${esc(t("bk_choose"))}</option>` + (state.apts || []).filter(bookable)
+      .map(a => `<option value="${a.id}"${String(a.id) === cur ? " selected" : ""}>${esc(a.name)}${a.sleeps ? ` · ${esc(tn("sleeps", a.sleeps))}` : ""}</option>`).join("");
+    fillBook(FORMS.band);
+  }
+  const readBook = f => ({ from: $(f.from).value, to: $(f.to).value, adults: +$(f.adults).value || 0, children: +$(f.children).value || 0 });
+  function bookStay(f) {
+    if (!f.stay) return;
+    const v = readBook(f), box = $(f.stay), ok = isIso(v.from) && isIso(v.to) && v.to > v.from;
+    box.hidden = !ok;
+    box.innerHTML = ok ? `<b>${esc(tn("nights", nightsBetween(v.from, v.to)))} · ${esc(tn("guests", v.adults + v.children))}</b>` : "";
+  }
+  /** Marks the field an error is about and says it; without a code, takes the mark and the message away. */
+  function bookError(f, code, a) {
+    $(f.form).querySelectorAll("[aria-invalid]").forEach(el => { el.removeAttribute("aria-invalid"); el.removeAttribute("aria-describedby"); });
+    $(f.err).textContent = code ? errorText(code, a, MAX_NIGHTS) : ""; // the booking form's own limit (checkBook), whatever the place's shortest stay
+    if (!code) return;
+    const v = readBook(f);
+    const el = $(code === "choose" ? f.apt : code === "pax" ? f.adults : code === "order" || code === "too_long" || (code === "dates" && isIso(v.from) && !isIso(v.to)) ? f.to : f.from);
+    el.setAttribute("aria-invalid", "true"); el.setAttribute("aria-describedby", f.err); el.focus();
+  }
+  /** The checks before the visitor is sent on; returns the error code or "". */
+  function checkBook(v, a) {
+    const today = todayIso();
+    if (!a) return "choose";
+    if (!isIso(v.from) || !isIso(v.to)) return "dates";
+    if (v.from < today) return "past";
+    if (v.to <= v.from) return "order";
+    if (v.to > addDays(v.from, MAX_NIGHTS)) return "too_long";
+    if (v.from > addDays(today, MAX_AHEAD_DAYS)) return "dates";
+    if (v.adults < 1 || v.adults + v.children > (a.sleeps || 16)) return "pax";
+    return "";
+  }
+  /** The apartment's booking page with the language, the dates and the guests in its address. Nothing else is passed on. */
+  function bookingUrl(a, v) {
+    const u = new URL(a.booking_url);
+    for (const [k, val] of [["locale", BOOK_LOCALE[state.lang] || BOOK_LOCALE.en], ["checkin", v.from], ["checkout", v.to], ["adults", v.adults], ["children", v.children]]) u.searchParams.set(k, String(val));
+    return u.href;
+  }
+  /** A change in one form: remembered, and shown by the other form too. */
+  function bookChanged(f, e) {
+    const v = readBook(f);
+    Object.assign(state.keep, { from_date: v.from, to_date: v.to, adults: v.adults, children: v.children });
+    if (e.target.id === f.adults || e.target.id === f.children) state.keep.pax = v.adults + v.children; // the request form's "Guests"
+    if (isIso(v.from)) $(f.to).min = addDays(v.from, 1);
+    if (f.apt && e.target.id === f.apt) fillParty(f); // another apartment sleeps another number
+    bookStay(f); bookError(f, null); $(f.done).textContent = "";
+    if (f === FORMS.dlg) fillBook(FORMS.band);
+  }
+  function book(f, e) {
+    e.preventDefault();
+    const a = aptOf(f), v = readBook(f), bad = checkBook(v, a);
+    if (bad) return bookError(f, bad, a);
+    bookError(f, null);
+    Object.assign(state.keep, { from_date: v.from, to_date: v.to, adults: v.adults, children: v.children });
+    const url = bookingUrl(a, v);
+    // a new tab, which learns nothing about this page; the line below says so, with the link again in case the browser held the tab back
+    window.open(url, "_blank", "noopener,noreferrer");
+    $(f.done).innerHTML = `${esc(t("bk_done"))} <a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(t("bk_again"))}</a>`;
+  }
+
+  /* ---------- the request form (for an apartment without a booking page) ---------- */
+  const FIELD = { name: "rqName", email: "rqEmail", dates: "rqFrom", past: "rqFrom", order: "rqTo", too_short: "rqTo", too_long: "rqTo", pax: "rqPax", consent: "rqOk" };
+  const CODES = ["name", "email", "dates", "past", "order", "too_short", "too_long", "pax", "consent", "apartment", "slow", "limit", "busy", "network", "choose"];
+  /** The text of an error; `a` is the apartment it is about (its beds, its shortest and longest stay). */
+  const errorText = (code, a, most = mostNights(a)) => t("e_" + (CODES.includes(code) ? code : "generic"), { n: code === "too_short" ? (a && a.min_nights) || 2 : (a && a.sleeps) || 16, max: most });
   function clearError() {
     $("rqErr").textContent = "";
     document.querySelectorAll("#reqForm [aria-invalid]").forEach(el => { el.removeAttribute("aria-invalid"); el.removeAttribute("aria-describedby"); });
@@ -302,7 +482,7 @@
     // The message goes right under the field it is about: on a phone the end of the form is far below the screen.
     const at = el && (el.closest(".two") || el.closest("label"));
     if (at) at.after(err); else $("rqSend").before(err);
-    err.textContent = errorText(code, state.open && state.open.sleeps);
+    err.textContent = errorText(code, state.open);
     if (el) { el.setAttribute("aria-invalid", "true"); el.setAttribute("aria-describedby", "rqErr"); el.focus(); }
     err.scrollIntoView({ block: "nearest" });
   }
@@ -318,7 +498,8 @@
     if (!isIso(v.from_date) || !isIso(v.to_date)) return "dates";
     if (v.from_date < today) return "past";
     if (v.to_date <= v.from_date) return "order";
-    if (v.to_date > addDays(v.from_date, MAX_NIGHTS)) return "too_long";
+    if (a.min_nights && v.to_date < addDays(v.from_date, a.min_nights)) return "too_short";
+    if (v.to_date > addDays(v.from_date, mostNights(a))) return "too_long";
     if (v.from_date > addDays(today, MAX_AHEAD_DAYS)) return "dates";
     if (v.pax < 1 || v.pax > (a.sleeps || 16)) return "pax";
     if (v.name.length < 2) return "name";
@@ -334,7 +515,7 @@
   function keepForm() {
     const a = state.open; if (!a || $("reqForm").hidden) return;
     const v = readForm();
-    state.keep = { name: v.name, email: v.email, phone: v.phone, from_date: v.from_date, to_date: v.to_date, pax: v.pax };
+    Object.assign(state.keep, { name: v.name, email: v.email, phone: v.phone, from_date: v.from_date, to_date: v.to_date, pax: v.pax });
     if (v.message) state.drafts[a.id] = v.message; else delete state.drafts[a.id];
   }
   async function send(ev) {
@@ -362,7 +543,7 @@
 
     if (result === "ok") {
       const sent = { apt: a.name, ...v };
-      state.keep = { name: v.name, email: v.email, phone: v.phone, from_date: v.from_date, to_date: v.to_date, pax: v.pax };
+      Object.assign(state.keep, { name: v.name, email: v.email, phone: v.phone, from_date: v.from_date, to_date: v.to_date, pax: v.pax });
       delete state.drafts[a.id];
       if (here()) { state.sent = sent; $("rqMsg").value = ""; showPanel("reqDone"); renderDone(); $("reqDone").focus(); }
       else flash({ kind: "sent", sent });
@@ -371,7 +552,7 @@
       state.sampleRequests = false; renderApts();
       if (here()) { renderDialogApt(); showPanel("reqNo"); $("reqNo").focus(); }
     } else if (here()) showError(result);
-    else flash({ kind: "error", apt: a.name, code: result, sleeps: a.sleeps });
+    else flash({ kind: "error", apt: a.name, code: result, of: { sleeps: a.sleeps, min_nights: a.min_nights } });
   }
   const summary = s => t("rd_summary", { apt: s.apt, from: longDate(s.from_date), to: longDate(s.to_date), guests: tn("guests", s.pax) });
   function renderDone() {
@@ -381,17 +562,19 @@
   }
 
   /* ---------- opening and closing ---------- */
-  function openApt(id, opener) {
+  /** `at`: the photo the apartment's card was showing; the dialog starts with the same one. */
+  function openApt(id, opener, at) {
     const a = (state.apts || []).find(x => x.id === id); if (!a) return false;
     const dlg = $("req"), today = todayIso();
     if (state.open && state.open !== a) keepForm(); // from one apartment straight to another (Forward, a changed address)
     const k = state.keep;
     state.open = a; state.sent = null; state.openSeq++; state.opener = opener || null;
     if (state.flash) flash(null);
-    showPanel(canAsk(a) ? "reqForm" : "reqNo"); clearError(); setBusy(false);
+    showPanel(panelOf(a)); clearError(); setBusy(false);
+    fillBook(FORMS.dlg); bookError(FORMS.dlg, null); $("bdDone").textContent = "";
     $("rqFrom").min = today; $("rqFrom").max = addDays(today, MAX_AHEAD_DAYS);
-    $("rqFrom").value = k.from_date && k.from_date >= today ? k.from_date : "";
-    $("rqTo").value = $("rqFrom").value && k.to_date ? k.to_date : "";
+    $("rqFrom").value = isIso(k.from_date) && k.from_date >= today ? k.from_date : "";
+    $("rqTo").value = $("rqFrom").value && isIso(k.to_date) ? k.to_date : "";
     $("rqTo").min = addDays($("rqFrom").value || today, 1);
     $("rqName").value = k.name || ""; $("rqEmail").value = k.email || ""; $("rqPhone").value = k.phone || "";
     $("rqMsg").value = state.drafts[a.id] || "";
@@ -400,6 +583,8 @@
     if (!dlg.open) { if (dlg.showModal) dlg.showModal(); else dlg.setAttribute("open", ""); dlg.focus(); }
     document.documentElement.style.overflow = "hidden";
     $("reqApt").scrollTop = 0; dlg.scrollTop = 0; dlg.querySelector(".req-side").scrollTop = 0;
+    const strip = $("reqApt").querySelector(".shots");
+    if (strip) { if (at) { showShot(strip, at, true); shotMoved(strip); } else warm(strip, 0); }
     // an entry of its own in the history, so that Back closes the dialog instead of leaving the page
     if (location.hash !== "#apt-" + a.id) history.pushState({ lvApt: a.id }, "", "#apt-" + a.id);
     return true;
@@ -409,14 +594,36 @@
     const a = state.open; if (!a) return;
     keepForm();
     state.open = null; state.openSeq++; document.documentElement.style.overflow = "";
+    fillBook(FORMS.band); // dates given in the request form show in the booking form too
+    let stepped = false;
     if (/^#apt-\d+$/.test(location.hash)) {
       // opened by a click: step back over the entry added for it; opened by a link from outside: there is none
-      if (history.state && history.state.lvApt) history.back(); else history.replaceState(null, "", "#apartments");
+      if (history.state && history.state.lvApt) { document.documentElement.classList.add("still"); history.back(); stepped = true; } else history.replaceState(null, "", "#apartments");
     }
     // back to where the visitor was: the button that opened the dialog, or the apartment's card after a link
     const back = state.opener && state.opener.isConnected ? state.opener : document.querySelector(`#apt-${a.id} .foot .btn`);
     state.opener = null;
     if (back) back.focus();
+    // the step back may land on an address that names a place on the page (#book): see settle()
+    state.stepped = stepped; state.refocus = stepped ? back : null;
+  }
+  /**
+   * A step in the history that closes the dialog can land on an address that names a place on the page (the visitor
+   * came by "Book", so the entry before the dialog is /#book). The browser then scrolls to that place and drops the
+   * focus, although the visitor only closed a dialog: the page stays at `y`, and the focus goes back to its button.
+   * The class "still" switches the gliding off meanwhile, so that the browser's own scroll is a jump that can be
+   * taken back before it shows.
+   */
+  function settle(y) {
+    const el = state.refocus, root = document.documentElement; state.refocus = null; state.stepped = false;
+    root.classList.add("still");
+    [0, 120].forEach((ms, last) => setTimeout(() => {
+      if (!state.open) {
+        if (Math.abs(window.scrollY - y) > 2) window.scrollTo({ top: y, behavior: "instant" });
+        if (el && el.isConnected && document.activeElement === document.body) el.focus({ preventScroll: true });
+      }
+      if (last) root.classList.remove("still");
+    }, ms));
   }
   /** Keeps the dialog in step with the address: /#apt-12 opens that apartment (a link a host can pass on), any other address closes it (Back). */
   function syncFromHash() {
@@ -435,12 +642,124 @@
     flash({ kind: "gone" }); $("apartments").scrollIntoView();
   }
 
+  /* ---------- the coast by train: a map that travels as the page scrolls ---------- */
+  /**
+   * The still form is all in the page and its style sheet: the picture, the line, the names and the list of stops.
+   * Here it becomes a stage that stays in place while the page scrolls on for seven steps: Levanto with the whole coast
+   * in view, the five villages and La Spezia from close by, then the whole coast again. The view follows the scroll
+   * position a little behind it, so that it glides; the train runs along the line, and a pin falls where it stops.
+   * With reduced motion, in a very low window and on paper the still form stays.
+   * Positions (data-x … on the stops) are pixels of the picture; the drawing over it has the same size (its viewBox).
+   */
+  function coast() {
+    const root = $("coast"), stage = $("jStage"), view = $("jView"), layer = $("jMap"), img = $("jImg"), rail = $("jRail");
+    const done = $("jDone"), edge = $("jCase"), train = $("jTrain"), pinsBox = $("jPins"), dotsBox = $("jDots"), hint = $("jHint");
+    const items = root ? [...root.querySelectorAll("#lineTrain li")] : [], head = document.querySelector(".top");
+    if (items.length < 2 || !done.getTotalLength || !window.requestAnimationFrame || !(window.CSS && CSS.supports("position", "sticky"))) return;
+    const MW = rail.viewBox.baseVal.width, MH = rail.viewBox.baseVal.height, LEN = done.getTotalLength();
+    const stops = items.map(li => ({ li, x: +li.dataset.x, y: +li.dataset.y, sx: +li.dataset.sx, sy: +li.dataset.sy, t: +li.dataset.t }));
+    const N = stops.length, stations = [...$("jStations").children];
+    // the picture comes in three sizes: the small one for the still form, the others for the stage (the largest for a wide, fine screen)
+    const pics = Object.fromEntries((img.getAttribute("srcset") || "").split(",").map(c => c.trim().split(/\s+/)).filter(c => c[1]).map(([url, wide]) => [parseInt(wide, 10), url]));
+    const still = { box: rail.getAttribute("viewBox"), sizes: img.getAttribute("sizes"), set: img.getAttribute("srcset"), train: train.getAttribute("transform"), dots: stations.map(g => g.getAttribute("transform")) };
+    for (const s of stops) { // a pin on the map and a dot on the card's small line
+      s.pin = document.createElement("div"); s.pin.className = "pin";
+      s.pin.innerHTML = `<span class="pin-s"></span><span class="pin-b"><span class="pin-h"></span></span><span class="pin-l">${esc(s.li.querySelector("b").textContent)}</span>`;
+      pinsBox.append(s.pin);
+      s.dot = document.createElement("i"); dotsBox.append(s.dot);
+    }
+    const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), mix = (a, b, f) => a + (b - a) * f;
+    const small = window.matchMedia("(max-width:760px)"); // where the style sheet lays the card across the bottom
+    const ease = f => { const u = clamp((f - 0.1) / 0.8, 0, 1); return u * u * (3 - 2 * u); }; // a step rests a little at both ends
+    let live = false, paper = false, w = 0, h = 0, pinned = 0, keys = [], want = 0, cur = 0, shown = {}, frame = 0, then = 0;
+
+    /** The views to travel between, for this size of stage: the whole line, each stop from close by, the whole line. */
+    function measure() {
+      w = view.clientWidth; h = view.clientHeight; pinned = parseFloat(getComputedStyle(stage).top) || 0;
+      const cover = Math.max(w / MW, h / MH), wide = !small.matches;
+      const held = v => { const s = Math.max(v.s, cover); return { s, x: clamp(v.x, w / 2 / s, MW - w / 2 / s), y: clamp(v.y, h / 2 / s, MH - h / 2 / s) }; }; // never past the picture's edge
+      const xs = stops.map(s => s.x), ys = stops.map(s => s.y), top = Math.min(...ys), low = Math.max(...ys);
+      const far = Math.max(cover, Math.min(w / (xs[N - 1] - xs[0] + 560), h / (low - top + 460)));
+      const lastX = w / far >= xs[N - 1] - xs[0] + 300 ? xs[N - 1] : xs[N - 2]; // an upright screen is too narrow for the last stop: the villages and Levanto, then
+      const whole = held({ s: far, x: (xs[0] + lastX) / 2, y: (top + low) / 2 + 60 });
+      const near = Math.max(cover * 1.2, clamp(w / 1300, 0.62, 1.15)), ax = wide ? 0.6 : 0.5, ay = wide ? 0.46 : 0.36; // the pin rests clear of the card
+      keys = [whole, ...stops.slice(1).map(s => held({ s: near, x: s.x - (ax - 0.5) * w / near, y: s.y - (ay - 0.5) * h / near })), whole];
+    }
+    /** Draws position v: 0 is Levanto, 1 to N - 1 the stops after it, N the whole coast at the end. */
+    function place(v) {
+      const i = Math.min(N - 1, Math.floor(v)), e = ease(v - i), a = keys[i], b = keys[i + 1];
+      const s = Math.exp(mix(Math.log(a.s), Math.log(b.s), e)), k = 1 / s, left = mix(a.x, b.x, e) - w / 2 * k, top = mix(a.y, b.y, e) - h / 2 * k;
+      layer.style.transform = `translate3d(${(-left * s).toFixed(2)}px,${(-top * s).toFixed(2)}px,0) scale(${s.toFixed(5)})`;
+      rail.setAttribute("viewBox", `${left.toFixed(2)} ${top.toFixed(2)} ${(w * k).toFixed(2)} ${(h * k).toFixed(2)}`);
+      rail.style.setProperty("--inv", k.toFixed(4));
+      // the train is as far between two stops as the view is; behind it the line is drawn
+      const run = i < N - 1 ? mix(stops[i].t, stops[i + 1].t, e) : 1, p = done.getPointAtLength(run * LEN);
+      done.style.strokeDashoffset = edge.style.strokeDashoffset = (1000 * (1 - run)).toFixed(2);
+      done.style.visibility = edge.style.visibility = run > 0.002 ? "" : "hidden"; // no dot of line before the train has left
+      train.setAttribute("transform", `translate(${p.x.toFixed(1)} ${p.y.toFixed(1)}) scale(${k.toFixed(4)})`);
+      const now = Math.min(N - 1, Math.round(v));
+      const set = (key, el, name, on) => { if (shown[key] !== on) { shown[key] = on; el.classList.toggle(name, on); } }; // touch the page only when something changes
+      stops.forEach((st, j) => {
+        const px = (st.x - left) * s, py = (st.y - top) * s;
+        stations[j].setAttribute("transform", `translate(${st.sx} ${st.sy}) scale(${k.toFixed(4)})`);
+        st.pin.style.transform = `translate3d(${px.toFixed(1)}px,${py.toFixed(1)}px,0)`;
+        set("in" + j, st.pin, "in", v >= j - 0.14);       // the pin falls as the train arrives
+        set("flip" + j, st.pin, "flip", px < 150);         // no room for the name on the left
+        set("on" + j, st.pin, "on", j === now); set("li" + j, st.li, "on", j === now);
+        set("dot" + j, st.dot, "on", j <= now); set("at" + j, st.dot, "at", j === now);
+      });
+      set("all", pinsBox, "all", v > N - 0.5);              // the whole coast at the end: every name
+      set("hint", hint, "gone", v > 0.3);
+    }
+    function read() {
+      const span = root.offsetHeight - stage.offsetHeight;
+      want = span > 0 ? clamp((pinned - root.getBoundingClientRect().top) / span, 0, 1) * N : 0;
+    }
+    function tick(now) {
+      frame = 0;
+      // (a frame's time can lie before the scroll event that asked for it: never a step backwards)
+      cur = clamp(cur + (want - cur) * (1 - Math.exp(-clamp(now - then, 0, 64) / 150)), 0, N); then = now;
+      if (Math.abs(want - cur) < 0.0008) cur = want;
+      place(cur);
+      if (cur !== want) frame = requestAnimationFrame(tick);
+    }
+    function follow() {
+      if (!live) return;
+      read();
+      if (cur !== want && !frame) { then = performance.now(); frame = requestAnimationFrame(tick); }
+    }
+    function setLive(on) {
+      if (on) root.style.setProperty("--jtop", (head ? head.offsetHeight : 0) + "px"); // the stage begins under the header, whatever its height
+      if (on === live) { if (on) { measure(); follow(); if (!frame) place(cur); } return; }
+      live = on; root.classList.toggle("live", on);
+      if (on) {
+        measure(); read(); cur = want; shown = {}; place(cur);
+        const fine = Math.max(...Object.keys(pics).map(Number)), size = w >= 1000 && window.devicePixelRatio >= 1.5 && pics[fine] ? fine : MW;
+        if (pics[size]) { img.srcset = `${pics[size]} ${size}w`; img.sizes = size + "px"; } // from close by the small picture would be a blur
+      } else {
+        cancelAnimationFrame(frame); frame = 0;
+        if (still.set) { img.srcset = still.set; img.sizes = still.sizes; }
+        layer.style.transform = ""; rail.setAttribute("viewBox", still.box); rail.style.removeProperty("--inv");
+        done.style.strokeDashoffset = edge.style.strokeDashoffset = ""; done.style.visibility = edge.style.visibility = "";
+        train.setAttribute("transform", still.train); stations.forEach((g, j) => g.setAttribute("transform", still.dots[j]));
+      }
+    }
+    const sync = () => setLive(!calm.matches && !paper && window.innerHeight - (head ? head.offsetHeight : 0) >= 420);
+    window.addEventListener("scroll", follow, { passive: true });
+    window.addEventListener("resize", sync);
+    if (calm.addEventListener) calm.addEventListener("change", sync);
+    window.addEventListener("beforeprint", () => { paper = true; sync(); });
+    window.addEventListener("afterprint", () => { paper = false; sync(); });
+    sync();
+  }
+
   /* ---------- wiring ---------- */
   function init() {
     const lang = firstLang();
     if (!lang) return; // the static copy's own address is on its way to the page of the visitor's language
     state.lang = lang;
     applyLang(true);
+    coast();
     // the language links work without this script too (the server answers /?lang=xx); here they switch without a reload
     $("langs").addEventListener("click", e => {
       const a = e.target.closest("a[data-lang]");
@@ -475,10 +794,32 @@
     }
 
     $("apts").addEventListener("click", e => {
+      if (onArrow(e)) return;
       const b = e.target.closest("[data-open]"); if (!b) return;
-      // the picture is not reachable by keyboard: give the focus back to the card's real button afterwards
-      openApt(+b.dataset.open, b.closest(".apt-card").querySelector(".foot .btn"));
+      if (going.has(b)) return; // a click meant for the arrow that has just gone from under the pointer
+      // the photos are not reachable by keyboard: give the focus back to the card's real button afterwards
+      const cardEl = b.closest(".apt-card"), strip = cardEl.querySelector(".shots");
+      openApt(+b.dataset.open, cardEl.querySelector(".foot .btn"), strip ? shotAt(strip) : 0);
     });
+    // the photos: a strip says when it has moved (a scroll does not bubble, so it is caught on the way down), a tall
+    // photo is shown whole instead of cut, and the next photos of a card are fetched when the pointer or a finger comes
+    document.addEventListener("scroll", e => { if (e.target instanceof Element && e.target.classList.contains("shots")) shotMoved(e.target); }, { capture: true, passive: true });
+    document.addEventListener("load", e => { const im = e.target; if (im instanceof HTMLImageElement && im.closest(".shots") && im.naturalHeight > im.naturalWidth * 1.15) im.classList.add("tall"); }, true);
+    $("apts").addEventListener("pointerover", e => {
+      const w = e.target.closest(".phw"); if (!w || w.dataset.warm) return;
+      w.dataset.warm = "1"; const strip = w.querySelector(".shots"); if (strip) warm(strip, 0);
+    });
+    $("reqApt").addEventListener("click", onArrow);
+    $("reqApt").addEventListener("keydown", e => {
+      const strip = e.target; if (!strip.classList.contains("shots") || e.altKey || e.ctrlKey || e.metaKey) return;
+      const to = { ArrowLeft: shotAim(strip) - 1, ArrowRight: shotAim(strip) + 1, Home: 0, End: strip.children.length - 1 }[e.key];
+      if (to === undefined) return;
+      e.preventDefault(); showShot(strip, to);
+    });
+    for (const f of Object.values(FORMS)) {
+      $(f.form).addEventListener("submit", e => book(f, e));
+      $(f.form).addEventListener("change", e => bookChanged(f, e));
+    }
     const dlg = $("req");
     dlg.addEventListener("close", onClosed);
     // A click beside the dialog closes it, but only when the press started there too: dragging a text selection
@@ -491,7 +832,12 @@
     $("reqForm").addEventListener("submit", send);
     for (const id of ["rqFrom", "rqTo", "rqPax"]) $(id).addEventListener("change", updateStay);
     $("reqForm").addEventListener("input", e => { if (e.target.hasAttribute("aria-invalid")) clearError(); });
-    window.addEventListener("popstate", syncFromHash);
+    window.addEventListener("popstate", () => {
+      // closing: by the Back button (the dialog is still open here) or by our own step back after the dialog closed
+      const closing = !!state.open || !!state.stepped, y = window.scrollY;
+      syncFromHash();
+      if (closing) settle(y); // (if this step opened another apartment instead, settle() leaves everything alone)
+    });
     window.addEventListener("hashchange", syncFromHash);
 
     // on paper the folded texts are printed too

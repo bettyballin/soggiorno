@@ -2,9 +2,11 @@
  * Public listings and booking requests for the town site (Levanto).
  *
  * An apartment appears on the start page when the host ticks "Show on the Levanto page" (apartments.listed = 1),
- * it is a short-term apartment, its city is Levanto and it has a CIN (the code every advert of a tourist rental in
- * Italy must state); the operator can also limit the page to named host accounts (LISTING_HOSTS).
- * `apartments.listing` holds the public details as JSON.
+ * it is a short-term apartment, its city is Levanto or the town next door (NEARBY) and it has a CIN (the code every
+ * advert of a tourist rental in Italy must state; a place let only for 30 nights or more may be shown without one,
+ * see LONG_STAY); the operator can also limit the page to named host accounts (LISTING_HOSTS).
+ * `apartments.listing` holds the public details as JSON: the figures, what the apartment offers, a description in up
+ * to four languages, the photos of the gallery and, where the hosts take bookings on their booking page, its number.
  * Everything is cleaned on write and again on read, and only what publicApartment() returns ever leaves the
  * server: no street address, no access notes, no calendar links, nothing about the owner.
  */
@@ -12,20 +14,50 @@ import { rulesOf } from "./tax.js";
 import { cfg, canonicalEmail } from "./config.js";
 
 export const TOWN = "Levanto";
+/** Towns next door whose apartments may be shown too; the page then names the town on the card. */
+export const NEARBY = ["Bonassola"];
 /**
  * The Comune's tourist-tax rule for apartments, in force for 2026 (Giunta resolution 179 of 13 November 2025):
  * € 1.50 per person and night, the first three nights in a row, children under 14 exempt. It is what a new listing
  * starts with; the host's own rule decides what the page shows. Check it every year (README, "Texts and facts").
  */
 export const TOWN_TAX = { rate: 1.5, exempt_under_age: 14, max_nights: 3, seasons: [] };
-/** Listings of the demo account are examples; the start page labels them so nobody takes them for real offers. */
+/**
+ * Listings of the demo account are samples. The page marks those without a booking page as a preview, so that nobody
+ * takes them for offers; the hosts' own apartments (levantoDemo.js) are booked on the hosts' booking pages.
+ */
 export const SAMPLE_OWNER = "demo@soggiorno.test";
 export const LANGS = ["it", "en", "de", "fr"];
 export const AREAS = ["seafront", "old_town", "centre", "hillside", "valley"];
-export const FEATURES = ["sea_view", "balcony", "terrace", "garden", "wifi", "ac", "washer", "dishwasher", "parking", "lift", "bike_storage", "board_storage", "family", "pets"];
-/** [key, smallest accepted value, largest accepted value] — below the range the value is dropped, above it is capped. */
-const NUMBERS = [["sleeps", 1, 16], ["bedrooms", 0, 10], ["bathrooms", 1, 8], ["sqm", 10, 500], ["beach_min", 0, 120], ["station_min", 0, 120], ["price_from", 1, 5000]];
+export const FEATURES = ["sea_view", "pool", "balcony", "terrace", "garden", "wifi", "ac", "washer", "dishwasher", "parking", "lift", "bike_storage", "board_storage", "family", "pets"];
+/**
+ * [key, smallest accepted value, largest accepted value] — below the range the value is dropped, above it is capped.
+ * `min_nights` is the shortest stay the hosts accept (2 or more: one night is no minimum).
+ */
+const NUMBERS = [["sleeps", 1, 16], ["bedrooms", 0, 10], ["bathrooms", 1, 8], ["sqm", 10, 500], ["beach_min", 0, 120], ["station_min", 0, 120], ["price_from", 1, 5000], ["min_nights", 2, 365]];
+/**
+ * From this many nights on a let is no short let (Italian law draws the line at 30 days). A place its hosts let only
+ * for that long or longer (`min_nights`) can be shown without a CIN: whether its advert needs one depends on the
+ * contract (a holiday let does), which is the host's to know. README, "Levanto page".
+ */
+export const LONG_STAY = 30;
 export const DESC_MAX = 700;
+/** What a photo of the gallery shows; the page turns it into the photo's description in the visitor's language. */
+export const PHOTO_KINDS = ["living", "dining", "kitchen", "bedroom", "bathroom", "balcony", "terrace", "garden", "pool", "view", "outside"];
+export const PHOTOS_MAX = 12;
+/**
+ * The hosts' booking pages. An apartment with `booking_id` (the number of its page there) is booked on that site: the
+ * start page asks for the dates and the guests and opens the page with them. Only this one site, and only by number:
+ * a host account cannot put an address of its own choosing behind the page's button.
+ */
+export const BOOKING_SITE = "https://www.vacation-bookings.com/d/";
+/**
+ * The contact page of the hosts whose places the demo account shows (levantoDemo.js). Their flat without a booking
+ * page, let by the month, is asked for there: its listing says so (`contact: true`). The page gets this address for
+ * the demo account's listings only; a place of any other account without a booking page takes requests on this site.
+ * Like the booking page it is a fixed address: no account can put one of its own behind the page's button.
+ */
+export const HOSTS_CONTACT = "https://www.cinqueterreholidayrentals.com/contact-us";
 
 /** One line of text: control characters (including line breaks) become spaces, so the value is safe in a mail subject. */
 export const line = (v, max) => (typeof v === "string" ? v : "").replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
@@ -37,11 +69,18 @@ const whole = (v, min, max) => {
   return Number.isFinite(n) && n >= min ? Math.min(max, n) : null;
 };
 
-/** Normalise listing details from a JSON string or an object. Unknown keys are dropped; null = not usable JSON. */
-export function cleanListing(raw) {
+/** A picture of this site: an upload (/photos/…) or one of the site's own files (/img/…). Anything else is not passed on. */
+const photoPath = p => (typeof p === "string" && /^\/(photos|img)\/[\w./-]{1,150}$/.test(p) && !p.includes("..") ? p : null);
+const asObject = raw => {
   let o = raw;
   if (typeof raw === "string") { try { o = JSON.parse(raw); } catch { return null; } }
-  if (!o || typeof o !== "object" || Array.isArray(o)) return null;
+  return o && typeof o === "object" && !Array.isArray(o) ? o : null;
+};
+
+/** Normalise listing details from a JSON string or an object. Unknown keys are dropped; null = not usable JSON. */
+export function cleanListing(raw) {
+  const o = asObject(raw);
+  if (!o) return null;
   const out = {};
   if (AREAS.includes(o.area)) out.area = o.area;
   for (const [k, min, max] of NUMBERS) { const n = whole(o[k], min, max); if (n != null) out[k] = n; }
@@ -51,12 +90,39 @@ export function cleanListing(raw) {
     for (const l of LANGS) { const s = para(o.desc[l], DESC_MAX); if (s) d[l] = s; }
     if (Object.keys(d).length) out.desc = d;
   }
+  // the gallery: pictures of this site only, each with what it shows (optional), without doubles
+  if (Array.isArray(o.photos)) {
+    const seen = new Set(), list = [];
+    for (const x of o.photos.slice(0, 60)) {
+      const src = photoPath(x && typeof x === "object" ? x.src : x);
+      if (!src || seen.has(src) || list.length >= PHOTOS_MAX) continue;
+      seen.add(src); list.push(PHOTO_KINDS.includes(x.kind) ? { src, kind: x.kind } : { src });
+    }
+    if (list.length) out.photos = list;
+  }
+  // a number only, never an address (see BOOKING_SITE)
+  if ((typeof o.booking_id === "number" || typeof o.booking_id === "string") && /^[1-9]\d{0,11}$/.test(String(o.booking_id))) out.booking_id = Number(o.booking_id);
+  // "ask the hosts on their contact page": a switch, never an address (see HOSTS_CONTACT)
+  if (o.contact === true) out.contact = true;
   return out;
 }
+/**
+ * The listing as a save from the dashboard stores it. The form there edits neither the gallery, the booking page,
+ * the contact switch nor the shortest stay: a save that does not name them keeps what is stored. null = not usable JSON.
+ */
+export function mergeListing(raw, stored) {
+  const given = asObject(raw), next = cleanListing(given);
+  if (!next) return null;
+  const old = cleanListing(stored) || {};
+  for (const k of ["photos", "booking_id", "contact", "min_nights"]) if (!(k in given) && old[k] != null) next[k] = old[k];
+  return next;
+}
 
-export const isTown = city => String(city || "").trim().toLowerCase() === TOWN.toLowerCase();
-/** Photos are set by the server only (upload → /photos/…, examples → /img/…); anything else is not passed on. */
-const photoPath = p => (typeof p === "string" && /^\/(photos|img)\/[\w./-]+$/.test(p) && !p.includes("..") ? p : null);
+/** The town of the page or one next door, in the page's spelling; null for any other place. */
+export const townOf = city => { const c = String(city || "").trim().toLowerCase(); return [TOWN, ...NEARBY].find(t => t.toLowerCase() === c) || null; };
+export const isTown = city => townOf(city) != null;
+/** Let only for LONG_STAY nights or more, as its listing says. */
+export const longStay = a => ((cleanListing(a.listing) || {}).min_nights || 0) >= LONG_STAY;
 
 /**
  * May this host account show apartments on the page? Yes unless the operator named the accounts (cfg.listingHosts)
@@ -71,11 +137,11 @@ export const hostMayList = email =>
  * account is not checked.
  */
 export const notShownBecause = (a, ownerEmail = a.owner_email) =>
-  (a.type !== "ST" ? "type" : ownerEmail != null && !hostMayList(ownerEmail) ? "host" : !isTown(a.city) ? "town" : !line(a.cin, 40) ? "cin" : null);
+  (a.type !== "ST" ? "type" : ownerEmail != null && !hostMayList(ownerEmail) ? "host" : !isTown(a.city) ? "town" : !line(a.cin, 40) && !longStay(a) ? "cin" : null);
 export const NOT_SHOWN_TEXT = {
   type: "Only short-term apartments can be shown on the Levanto page",
   host: "This account has not been enabled for the Levanto page: ask the operator of this site",
-  town: "Only apartments in Levanto can be shown on the Levanto page: set the city to Levanto or untick the box",
+  town: "Only apartments in Levanto or Bonassola can be shown on the Levanto page: set the city or untick the box",
   cin: "Enter the CIN before you show the apartment on the Levanto page: every advert has to state it",
 };
 
@@ -94,10 +160,15 @@ const publicTax = r => ({
  * Every field is bounded here, whatever the row holds: the host controls these values and every visitor downloads them.
  */
 export function publicApartment(a) {
+  const { booking_id, contact, ...details } = cleanListing(a.listing) || {};
+  const town = townOf(a.city);
   return {
     id: a.id, name: line(a.name, 80), photo: photoPath(a.photo), checkin: line(a.checkin, 5), checkout: line(a.checkout, 5), cin: line(a.cin, 40), cir: line(a.cir, 40),
-    ...(cleanListing(a.listing) || {}),
-    tax: publicTax(rulesOf(a)),
+    ...details,
+    ...(town && town !== TOWN ? { town } : {}),
+    ...(booking_id ? { booking_url: BOOKING_SITE + booking_id } : contact && a.sample ? { contact_url: HOSTS_CONTACT } : {}),
+    // the host's own rule; without one, the rule a listing starts with is right for the town only (routes/owner.js)
+    tax: publicTax(a.tax_rules || town === TOWN ? rulesOf(a) : { rate: 0 }),
     ...(a.sample ? { sample: true } : {}),
   };
 }
@@ -110,7 +181,7 @@ export const MAX_NIGHTS = 90, MAX_AHEAD_DAYS = 730;
 /**
  * Check a booking request from the start page. `apt` is the listed apartment row, `today` the current date (YYYY-MM-DD)
  * in the town's time zone. Returns { ok: true, value } with cleaned fields, or { ok: false, error } where error names
- * the field: name | email | dates | past | order | too_long | pax | consent.
+ * the field: name | email | dates | past | order | too_short | too_long | pax | consent.
  */
 export function validateEnquiry(b, apt, today) {
   const fail = error => ({ ok: false, error });
@@ -125,9 +196,13 @@ export function validateEnquiry(b, apt, today) {
   if (!isIsoDate(v.from_date) || !isIsoDate(v.to_date)) return fail("dates");
   if (v.from_date < today) return fail("past");
   if (v.to_date <= v.from_date) return fail("order");
-  if (v.to_date > addDays(v.from_date, MAX_NIGHTS)) return fail("too_long");
+  const listing = cleanListing(apt?.listing) || {};
+  // a place let by the month (LONG_STAY nights or more) takes requests for a year; the shortest stay its hosts accept holds here too
+  const most = (listing.min_nights || 0) >= LONG_STAY ? 365 : MAX_NIGHTS;
+  if (listing.min_nights && v.to_date < addDays(v.from_date, listing.min_nights)) return fail("too_short");
+  if (v.to_date > addDays(v.from_date, most)) return fail("too_long");
   if (v.from_date > addDays(today, MAX_AHEAD_DAYS)) return fail("dates");
-  const sleeps = (cleanListing(apt?.listing) || {}).sleeps || 16;
+  const sleeps = listing.sleeps || 16;
   if (v.pax == null || v.pax > sleeps) return fail("pax");
   if (b.consent !== true) return fail("consent");
   return { ok: true, value: v };

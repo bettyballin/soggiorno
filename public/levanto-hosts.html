@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>6venti for hosts · Rent out in Levanto</title>
+<meta name="description" content="For hosts in Levanto: show your apartment on 6venti and get help with booking requests, online check-in, the police report, the tourist tax and the statistics.">
+<meta property="og:type" content="website"><meta property="og:site_name" content="6venti"><meta property="og:title" content="6venti for hosts · Rent out in Levanto"><meta property="og:description" content="For hosts in Levanto: show your apartment on 6venti and get help with booking requests, online check-in, the police report, the tourist tax and the statistics.">
+<meta name="theme-color" content="#f3e8d9">
+<link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/levanto.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='31' fill='%233F6370'/%3E%3Cpath fill='%23F3E8D9' d='M32 32L54.52 19L37.5 22.47ZM32 32L54.52 45L43 32ZM32 32L32 58L37.5 41.53ZM32 32L9.48 45L26.5 41.53ZM32 32L9.48 19L21 32Z'/%3E%3Cpath fill='%23DCC9B2' d='M32 32L54.52 19L43 32ZM32 32L54.52 45L37.5 41.53ZM32 32L32 58L26.5 41.53ZM32 32L9.48 45L21 32ZM32 32L9.48 19L26.5 22.47Z'/%3E%3Cpath fill='%23E9B872' d='M32 32L32 3L26.5 22.47Z'/%3E%3Cpath fill='%23D9A24F' d='M32 32L32 3L37.5 22.47Z'/%3E%3Ccircle cx='32' cy='32' r='3.8' fill='%233F6370'/%3E%3C/svg%3E">
+</head>
+<body class="lv hosts-page">
+<a class="skip" href="#main" data-i18n="skip">Skip to content</a>
+
+<!-- the symbols this page uses, from the sprite of the start page (levanto.html) -->
+<svg class="sprite" width="0" height="0" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-logo" viewBox="0 0 64 64"><circle cx="32" cy="32" r="31" fill="#3F6370"/><circle cx="32" cy="32" r="15" fill="none" stroke="#DCC9B2" stroke-width="2.4"/><path fill="#F3E8D9" d="M32 32L53.65 19.5L36.75 23.77ZM32 32L53.65 44.5L41.5 32ZM32 32L32 57L36.75 40.23ZM32 32L10.35 44.5L27.25 40.23ZM32 32L10.35 19.5L22.5 32Z"/><path fill="#DCC9B2" d="M32 32L53.65 19.5L41.5 32ZM32 32L53.65 44.5L36.75 40.23ZM32 32L32 57L27.25 40.23ZM32 32L10.35 44.5L22.5 32ZM32 32L10.35 19.5L27.25 23.77Z"/><path fill="#E9B872" d="M32 32L32 3.5L27.25 23.77Z"/><path fill="#D9A24F" d="M32 32L32 3.5L36.75 23.77Z"/><circle cx="32" cy="32" r="3.4" fill="#3F6370"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"></path></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"></path></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7"></path></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 4.5 3.4 7.8 8 9 4.6-1.2 8-4.5 8-9V6z"></path><path d="m9 12 2 2 4-4"></path></symbol>
+  <symbol id="i-tax" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7" ry="3"></ellipse><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"></path></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11 12 3l9 8M5 10v10h14V10M10 20v-6h4v6"></path></symbol>
+  <symbol id="i-id" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"></rect><circle cx="8" cy="11" r="2.2"></circle><path d="M5 16c.5-1.5 1.7-2.3 3-2.3s2.5.8 3 2.3M14 10h5M14 14h4"></path></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"></path></symbol>
+  <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M4 4h16v16H4z"></path><path d="M4 14h5l1.5 2h3L15 14h5"></path></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z"></path><circle cx="12" cy="12" r="3"></circle></symbol>
+</svg>
+
+<!-- The page for hosts: what the host app does, four steps, and the rules behind a fold. The start page (levanto.html)
+     is for guests only and links here from its footer. No script: the language links load the page again. -->
+<header class="top" id="topbar">
+  <div class="in">
+    <a class="brand" href="/" data-lang-link aria-label="6venti · Levanto · Cinque Terre"><svg width="34" height="34" aria-hidden="true"><use href="#i-logo"></use></svg><span class="wm"><b>6</b>venti</span><span class="place">Levanto · Cinque Terre</span></a>
+    <div class="top-r">
+      <div class="seg langs" id="langs" role="group" aria-label="Language" data-i18n-attr="aria-label:lang_label">
+        <a href="/for-hosts?lang=it" data-lang="it" lang="it" hreflang="it" title="Italiano">IT</a><a href="/for-hosts?lang=en" data-lang="en" lang="en" hreflang="en" title="English">EN</a><a href="/for-hosts?lang=de" data-lang="de" lang="de" hreflang="de" title="Deutsch">DE</a><a href="/for-hosts?lang=fr" data-lang="fr" lang="fr" hreflang="fr" title="Français">FR</a>
+      </div>
+      <a class="btn ghost sm top-login" href="/host" data-i18n="host_login">Host login</a>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+
+<section class="sec deep hosts" id="hosts" aria-labelledby="hosts-h">
+  <div class="wrap">
+    <div class="intro">
+      <a class="back" href="/" data-lang-link><svg class="ic" aria-hidden="true"><use href="#i-prev"></use></svg><span data-i18n="rd_close">Back to the apartments</span></a>
+      <p class="eyebrow" data-i18n="h_eyebrow">For hosts</p>
+      <h1 id="hosts-h" data-i18n="h_title">Rent out in Levanto and get help with the paperwork</h1>
+      <div class="actions">
+        <a class="btn big" href="/host"><span data-i18n="h_cta">Open the host app</span><svg class="ic" aria-hidden="true"><use href="#i-next"></use></svg></a>
+        <a class="btn ghost big" href="/#apartments" data-lang-link data-i18n="h_cta2">See how a listing looks</a>
+      </div>
+    </div>
+    <div class="tiles feats">
+      <details class="tile"><summary><span class="ico"><svg class="ic" aria-hidden="true"><use href="#i-eye"></use></svg></span><h2 data-i18n="h1_t">Your apartment on 6venti</h2><svg class="ic more" aria-hidden="true"><use href="#i-plus"></use></svg></summary><p data-i18n="h1_p">Enter the CIN and tick one box: your apartment appears on the start page with the photo and the description you add (in up to four languages), its CIN and its tourist-tax rule. The address and the access notes stay private.</p></details>
+      <details class="tile"><summary><span class="ico"><svg class="ic" aria-hidden="true"><use href="#i-inbox"></use></svg></span><h2 data-i18n="h2_t">Requests come straight to you</h2><svg class="ic more" aria-hidden="true"><use href="#i-plus"></use></svg></summary><p data-i18n="h2_p">Booking requests arrive by e-mail and under Today on your dashboard. Accept one and the booking is created with the guest's dates and the guest receives the check-in link; your reply to the e-mail goes straight to the guest.</p></details>
+      <details class="tile"><summary><span class="ico"><svg class="ic" aria-hidden="true"><use href="#i-id"></use></svg></span><h2 data-i18n="h3_t">Online check-in</h2><svg class="ic more" aria-hidden="true"><use href="#i-plus"></use></svg></summary><p data-i18n="h3_p">Guests photograph their documents on their phone and the data is read from the machine-readable lines. When they arrive, you confirm that each guest matches the document, in person or over a live video link at the entrance.</p></details>
+      <details class="tile"><summary><span class="ico"><svg class="ic" aria-hidden="true"><use href="#i-shield"></use></svg></span><h2 data-i18n="h4_t">Police report on time</h2><svg class="ic more" aria-hidden="true"><use href="#i-plus"></use></svg></summary><p data-i18n="h4_p">The guest data go to Alloggiati Web, the police portal, in the required format, and the dashboard warns you before the deadline runs out: 24 hours after arrival, or six hours when the stay is no longer than 24 hours.</p></details>
+      <details class="tile"><summary><span class="ico"><svg class="ic" aria-hidden="true"><use href="#i-tax"></use></svg></span><h2 data-i18n="h5_t">Tourist tax and statistics</h2><svg class="ic more" aria-hidden="true"><use href="#i-plus"></use></svg></summary><p data-i18n="h5_p">The tax is calculated with your rule (rate, exemptions, taxed nights) and guests can pay it by card through the check-in link. For each month the dashboard adds up the taxed nights and the tax for the Comune's two-monthly declaration, and the arrivals and nights to check against Ross1000. Nothing is filed without your approval.</p></details>
+      <details class="tile"><summary><span class="ico"><svg class="ic" aria-hidden="true"><use href="#i-home"></use></svg></span><h2 data-i18n="h6_t">Long-term tenants too</h2><svg class="ic more" aria-hidden="true"><use href="#i-plus"></use></svg></summary><p data-i18n="h6_p">Rent schedules, reminders, receipts, deposits and a tenant portal for the apartments you let by the year.</p></details>
+    </div>
+    <div class="host-how">
+      <h2 data-i18n="hs_title">Listed in four steps</h2>
+      <ol class="tiles hsteps">
+        <li><details class="tile"><summary><span class="n">1</span><h3 data-i18n="hs1_t">Create your host account</h3><svg class="ic more" aria-hidden="true"><use href="#i-plus"></use></svg></summary><p data-i18n="hs1_p">Open the host app and register with your e-mail address.</p></details></li>
+        <li><details class="tile"><summary><span class="n">2</span><h3 data-i18n="hs2_t">Add your apartment</h3><svg class="ic more" aria-hidden="true"><use href="#i-plus"></use></svg></summary><p data-i18n="hs2_p">Name, address, check-in times, CIN and your tourist-tax rule.</p></details></li>
+        <li><details class="tile"><summary><span class="n">3</span><h3 data-i18n="hs3_t">Switch on the Levanto page</h3><svg class="ic more" aria-hidden="true"><use href="#i-plus"></use></svg></summary><p data-i18n="hs3_p">Tick "Show this apartment on the public Levanto page", then add the details and a description.</p></details></li>
+        <li><details class="tile"><summary><span class="n">4</span><h3 data-i18n="hs4_t">Answer your requests</h3><svg class="ic more" aria-hidden="true"><use href="#i-plus"></use></svg></summary><p data-i18n="hs4_p">New requests appear under Today. Accept, reply or decline.</p></details></li>
+      </ol>
+    </div>
+    <details class="rules"><summary><span class="ico"><svg class="ic" aria-hidden="true"><use href="#i-shield"></use></svg></span><h2 data-i18n="hr_title">What a host in Levanto has to take care of</h2><svg class="ic more" aria-hidden="true"><use href="#i-plus"></use></svg></summary>
+      <ul class="checks">
+        <li><svg class="ic" aria-hidden="true"><use href="#i-check"></use></svg><span data-i18n="hr1">Regional registration: before you let or advertise, notify the apartment to Regione Liguria on the Ross1000 portal; you receive the regional code (CITRA).</span></li>
+        <li><svg class="ic" aria-hidden="true"><use href="#i-check"></use></svg><span data-i18n="hr2">CIN: request the national identification code from the Ministry of Tourism, display it outside the building and state it in every advert.</span></li>
+        <li><svg class="ic" aria-hidden="true"><use href="#i-check"></use></svg><span data-i18n="hr3">Safety: working gas and carbon-monoxide detectors, and portable fire extinguishers where they are easy to see and reach, one for every 200 m² of floor area and at least one on every floor.</span></li>
+        <li><svg class="ic" aria-hidden="true"><use href="#i-check"></use></svg><span data-i18n="hr4">Guests: when they arrive, check that each guest is the person shown on the identity document, in person or, as the Consiglio di Stato noted in 2025, over a live video link at the entrance; a copy of the document and a key box are not enough. Report the guests on Alloggiati Web within 24 hours of arrival, or on arrival and at the latest within six hours when the stay is no longer than 24 hours.</span></li>
+        <li><svg class="ic" aria-hidden="true"><use href="#i-check"></use></svg><span data-i18n="hr5">Tourist tax: €1.50 per person and night (rate confirmed for 2026), for at most three nights in a row. Declare it to the Comune within 15 days after each two-month period, even when nobody stayed, and pay it by the same date. The yearly declaration is due by 30 June of the following year.</span></li>
+        <li><svg class="ic" aria-hidden="true"><use href="#i-check"></use></svg><span data-i18n="hr6">Statistics: enter every arrival and departure on Ross1000 day by day, at the latest by the 4th of the following month; the data go to ISTAT.</span></li>
+      </ul>
+      <p class="fineprint" data-i18n="hr_note">A summary of the main rules as checked in December 2026, not a complete list and not legal advice. Rental income is taxable, and since 2026 short lets of more than two apartments are presumed to be a business. Hosts who let as a business have further duties: ask the Comune di Levanto, Regione Liguria or your adviser.</p>
+    </details>
+  </div>
+</section>
+
+</main>
+
+<footer class="bottom">
+  <div class="wrap fgrid">
+    <div class="fbrand">
+      <a class="brand" href="/" data-lang-link aria-label="6venti · Levanto · Cinque Terre"><svg width="40" height="40" aria-hidden="true"><use href="#i-logo"></use></svg><span class="wm"><b>6</b>venti</span><span class="place">Levanto · Cinque Terre</span></a>
+      <p data-i18n="f_tag">Apartments in Levanto, rented out by their hosts.</p>
+    </div>
+    <nav class="fcol" aria-label="Levanto" data-i18n-attr="aria-label:f_c1"><b data-i18n="f_c1">Levanto</b><a href="/" data-lang-link data-i18n="rd_close">Back to the apartments</a><a href="/host" data-i18n="host_login">Host login</a><a href="/tenant-login" data-i18n="f_tenant">Tenant login</a></nav>
+  </div>
+</footer>
+</body>
+</html>

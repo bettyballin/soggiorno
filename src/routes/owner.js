@@ -20,7 +20,7 @@ import { fileAlloggiati, alloggiatiReadiness, runPortalFiling, portalData, fileR
 import { taxBreakdown, rulesOf } from "../tax.js";
 import { istatSummary, istatCsv } from "../istat.js";
 import { receiptHtml, noticeLetterHtml } from "../documents.js";
-import { cleanListing, notShownBecause, NOT_SHOWN_TEXT, TOWN, TOWN_TAX } from "../listing.js";
+import { cleanListing, mergeListing, notShownBecause, NOT_SHOWN_TEXT, TOWN, TOWN_TAX, townOf } from "../listing.js";
 
 const r = Router();
 r.use(requireOwner);
@@ -83,12 +83,16 @@ r.post("/jobs/run", async (_req, res) => res.json(await hourly()));
 
 /* ---------- apartments ---------- */
 const APT_COLS = ["name", "city", "address", "comune_code", "comune_name", "checkin", "checkout", "access_notes", "rent", "utilities", "deposit", "due_day", "tax_per_night", "tax_min_age", "ical_urls", "tax_rules", "comune_portal_id", "istat_portal_id", "auto_portal_filing", "cin", "cir", "listed", "listing"];
-/** Town-page fields: `listed` becomes 0/1, `listing` is cleaned and stored as JSON. Returns an error text or null. */
-const listingFields = b => {
+/**
+ * Town-page fields: `listed` becomes 0/1, `listing` is cleaned and stored as JSON. `stored` is the listing the
+ * apartment has now: what the dashboard form does not edit (the gallery, the booking page) is kept from it.
+ * Returns an error text or null.
+ */
+const listingFields = (b, stored) => {
   if ("listed" in b) b.listed = b.listed === true || +b.listed === 1 ? 1 : 0;
   if (!("listing" in b)) return null;
   if (b.listing == null || b.listing === "") { b.listing = null; return null; }
-  const l = cleanListing(b.listing); if (!l) return "listing must be valid JSON";
+  const l = stored ? mergeListing(b.listing, stored) : cleanListing(b.listing); if (!l) return "listing must be valid JSON";
   b.listing = JSON.stringify(l); return null;
 };
 /** `tax_rules` has to be a JSON object: "null" or a list would parse and then break every reader. Returns an error text or null. */
@@ -100,14 +104,15 @@ const taxRulesError = b => {
   return !t || typeof t !== "object" || Array.isArray(t) ? "tax_rules must be a JSON object" : null;
 };
 /**
- * `next` is the apartment as it will be stored. With the box ticked it must be showable (short-term, in the town, with
- * a CIN, of a host account that may list), and if it has no tax rule yet it starts with the town's, so that the page
- * never shows the app's generic default.
+ * `next` is the apartment as it will be stored. With the box ticked it must be showable (short-term, in the town or
+ * next door, with a CIN unless it is let by the month, of a host account that may list), and if it is in the town and
+ * has no tax rule yet it starts with the town's, so that the page never shows the app's generic default (for a place
+ * next door without a rule of its own the page shows no tourist tax: listing.js, publicApartment).
  */
 const listedError = (b, next, ownerEmail) => {
   if (+next.listed !== 1) return null;
   const why = notShownBecause(next, ownerEmail); if (why) return NOT_SHOWN_TEXT[why];
-  if (!next.tax_rules) Object.assign(b, { tax_rules: JSON.stringify(TOWN_TAX), tax_per_night: TOWN_TAX.rate, tax_min_age: TOWN_TAX.exempt_under_age - 1 });
+  if (!next.tax_rules && townOf(next.city) === TOWN) Object.assign(b, { tax_rules: JSON.stringify(TOWN_TAX), tax_per_night: TOWN_TAX.rate, tax_min_age: TOWN_TAX.exempt_under_age - 1 });
   return null;
 };
 r.post("/apartments", requirePlan, (req, res) => {
@@ -121,7 +126,7 @@ r.post("/apartments", requirePlan, (req, res) => {
 r.put("/apartments/:id", (req, res) => {
   const cur = apt(req, req.params.id); if (!cur) return notFound(res);
   const b = req.body;
-  let bad = taxRulesError(b) || listingFields(b);
+  let bad = taxRulesError(b) || listingFields(b, cur.listing);
   // The listing is checked when this save changes what decides it (the box, the town, the CIN). The dashboard form
   // sends all three every time, and an apartment that is ticked but not shown (say, its account is not enabled) must
   // still take an unrelated edit: it stays off the page, and the dashboard says why.
