@@ -1,0 +1,51 @@
+# Publishes a static copy of the Levanto start page on GitHub Pages (scripts/build-pages.js): only the page, its
+# pictures and the five sample apartments, never the repository itself. The app (host app, booking requests, check-in)
+# needs its Node server and is not part of the copy; set the repository variable APP_URL to link to where it runs.
+#
+# Once, in the repository: Settings → Pages → Build and deployment → Source: "GitHub Actions".
+# Deploying from a branch other than the default one also needs that branch allowed under
+# Settings → Environments → github-pages → Deployment branches and tags.
+name: Pages
+
+on:
+  push:
+    branches: [main, levanto]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --omit=dev
+      - id: pages
+        uses: actions/configure-pages@v5
+      - run: node scripts/build-pages.js --base "${{ steps.pages.outputs.base_url }}/" --out _site
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

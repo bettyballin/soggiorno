@@ -1,7 +1,10 @@
 /* Levanto start page: language switch, the apartments from /api/public/apartments, and the dialog with the
    apartment details and the booking-request form. Plain browser script: no framework, no build step.
    The texts live in levanto-i18n.js. The server writes those of the visitor's language into the page before it
-   sends it (src/startPage.js); levanto.html itself carries the English ones as the fallback. */
+   sends it (src/startPage.js); levanto.html itself carries the English ones as the fallback.
+   The static copy of the page (scripts/build-pages.js, e.g. on GitHub Pages) has no server behind it. It marks <html>
+   with data-static="<the site's own path>": the apartments then come from apartments.json, each language is a page of
+   its own (it/, en/, de/, fr/), and the site's own address (marked data-static-root) sends visitors on to theirs. */
 (() => {
   "use strict";
   const T = window.LEVANTO_I18N || { en: {} };
@@ -9,6 +12,7 @@
   const LOCALE = { it: "it-IT", en: "en-GB", de: "de-DE", fr: "fr-FR" };
   const MAX_NIGHTS = 90, MAX_AHEAD_DAYS = 730; // the server applies the same limits (src/listing.js)
   const EMAIL = /^[^\s@<>"',;:\\()[\]]+@[^\s@<>"',;:\\()[\]]+\.[a-z]{2,}$/i;
+  const SITE = document.documentElement.dataset.static ?? null; // the static copy's own path, e.g. "/soggiorno/"; null on the server
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const icon = (name, cls = "") => `<svg class="ic${cls ? " " + cls : ""}" aria-hidden="true"><use href="#i-${name}"></use></svg>`;
@@ -40,16 +44,33 @@
   /** Keeps the language for the next visit. The cookie is for the server, which then sends the page in that language straight away. */
   function rememberLang(l) {
     try { localStorage.setItem("sg_lang", l); } catch { /* fine without: the address carries the language */ }
+    if (SITE !== null) return; // no server to read a cookie
     try { document.cookie = `sg_lang=${l}; Path=/; Max-Age=31536000; SameSite=Lax${location.protocol === "https:" ? "; Secure" : ""}`; } catch { /* fine without */ }
   }
-  /** Same order as pageLang() on the server: the address, the earlier choice, the browser's languages, English. */
+  /** The first of the browser's languages that the page has, or null. */
+  function browserLang() {
+    for (const l of navigator.languages || [navigator.language || ""]) { const c = String(l).slice(0, 2).toLowerCase(); if (LANGS.includes(c)) return c; }
+    return null;
+  }
+  /**
+   * Same order as pageLang() on the server: the address, the earlier choice, the browser's languages, English.
+   * In the static copy a language page is in its language; the site's own address answers null when it sends the
+   * visitor on to the page of their language.
+   */
   function firstLang() {
+    if (SITE !== null) {
+      const page = document.documentElement.lang;
+      if (!document.documentElement.hasAttribute("data-static-root")) { rememberLang(page); return page; }
+      const wanted = savedLang() || browserLang() || "en";
+      if (wanted === page) return page;
+      location.replace(SITE + wanted + "/" + location.hash);
+      return null;
+    }
     const q = new URLSearchParams(location.search).get("lang");
     if (LANGS.includes(q)) { rememberLang(q); return q; } // a language in the address also holds for the logo link and the other pages
     const s = savedLang();
     if (s) { rememberLang(s); return s; }
-    for (const l of navigator.languages || [navigator.language || ""]) { const c = String(l).slice(0, 2).toLowerCase(); if (LANGS.includes(c)) return c; }
-    return "en";
+    return browserLang() || "en";
   }
   /** Writes the texts of the current language into the page. On the first run nothing is replaced when the server has already sent this language. */
   function applyLang(first) {
@@ -63,7 +84,7 @@
       });
     }
     document.querySelectorAll("#langs a[data-lang]").forEach(a => { if (a.dataset.lang === state.lang) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current"); });
-    const privacy = "/legal/privacy-guest.html?lang=" + state.lang;
+    const privacy = (SITE ?? "/") + "legal/privacy-guest.html?lang=" + state.lang;
     $("privacyLink").href = privacy; $("rqPrivacy").href = privacy;
     renderApts(); renderFlash();
     if (state.open) { renderDialogApt(); fillGuests(state.open); updateStay(); if (!$("reqDone").hidden) renderDone(); }
@@ -142,7 +163,7 @@
     state.loading = true; $("apts").setAttribute("aria-busy", "true");
     try {
       // no-cache: the browser asks the server each time (an unchanged list costs only a 304), so a host who has just saved sees the change
-      const r = await fetch("/api/public/apartments", { cache: "no-cache", headers: { Accept: "application/json" } });
+      const r = await fetch(SITE !== null ? SITE + "apartments.json" : "/api/public/apartments", { cache: "no-cache", headers: { Accept: "application/json" } });
       if (!r.ok) throw new Error(String(r.status));
       const d = await r.json();
       state.apts = (Array.isArray(d.apartments) ? d.apartments : []).filter(a => a && Number.isInteger(a.id) && typeof a.name === "string");
@@ -400,12 +421,16 @@
 
   /* ---------- wiring ---------- */
   function init() {
-    state.lang = firstLang();
+    const lang = firstLang();
+    if (!lang) return; // the static copy's own address is on its way to the page of the visitor's language
+    state.lang = lang;
     applyLang(true);
     // the language links work without this script too (the server answers /?lang=xx); here they switch without a reload
     $("langs").addEventListener("click", e => {
       const a = e.target.closest("a[data-lang]");
       if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; // new tab or window: the browser's business
+      // the static copy has a page per language: follow the link, to the same place on the page
+      if (SITE !== null) { if (location.hash) a.href = a.href.split("#")[0] + location.hash; return; }
       e.preventDefault(); chooseLang(a.dataset.lang);
     });
 
@@ -429,6 +454,7 @@
         for (const en of entries) if (en.isIntersecting) links.forEach((a, id) => { const on = id === en.target.id; a.classList.toggle("on", on); if (on) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current"); });
       }, { rootMargin: "-40% 0px -55% 0px" });
       links.forEach((_, id) => { const s = $(id); if (s) io.observe(s); });
+      const pictures = $("pictures"); if (pictures) io.observe(pictures); // no link of its own: while it is in view, no link is marked
       const hero = $("top"); if (hero) new IntersectionObserver(es => { if (es[0].isIntersecting) links.forEach(a => { a.classList.remove("on"); a.removeAttribute("aria-current"); }); }, { rootMargin: "-40% 0px -55% 0px" }).observe(hero);
     }
 

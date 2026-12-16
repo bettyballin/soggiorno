@@ -3,3 +3,4 @@ node_modules
 data/
 uploads/
 .codegen.tmp.js
+_site/

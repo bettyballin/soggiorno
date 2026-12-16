@@ -13,7 +13,8 @@
     "jobs": "node src/jobs/scheduler.js",
     "ai:check": "node bin/ai-check.js",
     "backup": "node -e \"import('./src/jobs/scheduler.js').then(m=>console.log(m.backup()))\"",
-    "test": "DB_PATH=./data/test.db node --test test/*.test.js"
+    "test": "DB_PATH=./data/test.db node --test test/*.test.js",
+    "build:pages": "node scripts/build-pages.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

@@ -5,9 +5,11 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import vm from "node:vm";
 import net from "node:net";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import express from "express";
 
 process.env.DB_PATH = "./data/test-levanto.db";
@@ -702,6 +704,72 @@ test("page: every icon and every in-page link has its target", () => {
   for (const f of ["/levanto.css", "/levanto.js", "/levanto-i18n.js", "/img/levanto/hero.svg"]) { assert.ok(html.includes(f), f + " is not referenced"); assert.ok(fs.existsSync("public" + f), f + " is missing"); }
 });
 
+test("the pictures of the gallery are there, stay light, load nothing from elsewhere and are described in every language", () => {
+  // any number of pictures, drawn or photographed (SVG, JPEG, PNG or WebP), so that they can be replaced: README, "Pictures"
+  const figures = html.match(/<figure class="poster">/g) || [];
+  const pictures = [...html.matchAll(/<img src="(\/img\/levanto\/art\/[\w.-]+\.(svg|jpe?g|png|webp))"[^>]*\sdata-i18n-attr="alt:(art(\d+)_alt)"/g)];
+  assert.ok(pictures.length >= 1 && pictures.length === figures.length, "every picture of the gallery has a file of a known type and a description");
+  assert.equal(new Set(pictures.map(p => p[1])).size, pictures.length, "different pictures");
+  for (const [, src, type, key, n] of pictures) {
+    assert.ok(fs.existsSync("public" + src), src + " is missing");
+    const data = fs.readFileSync("public" + src);
+    assert.ok(data.length <= 500 * 1024, src + " is larger than 500 KB: make it smaller, so that the page stays fast on a phone");
+    if (type === "svg") {
+      const svg = data.toString("utf8");
+      assert.match(svg, /^(?:<\?xml[^>]*\?>\s*)?<svg\b[^>]*\sviewBox="/, src + " has a viewBox, so that it scales with the page");
+      // opened on its own, an SVG runs in the site's own origin: no scripts, and nothing loaded from other sites
+      assert.ok(!/<script|<foreignObject|\son[a-z]+\s*=|(?:href|src)\s*=\s*["'](?:https?:|\/\/)|url\(\s*["']?(?:https?:|\/\/)|@import/i.test(svg), src + " draws everything itself");
+    }
+    for (const l of ["en", "it", "de", "fr"]) for (const k of [key, `art${n}_t`, `art${n}_p`]) assert.ok(T[l][k] && T[l][k].trim().length > 3, `${l}.${k}`);
+  }
+});
+
+test("the static copy for GitHub Pages: the page in four languages and the samples as a file, nothing that needs the server", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "levanto-pages-")), out = path.join(tmp, "site");
+  const build = (...extra) => spawnSync(process.execPath, ["scripts/build-pages.js", "--base", "https://example.test/site/", ...extra], { encoding: "utf8" });
+  try {
+    const r = build("--out", out);
+    assert.equal(r.status, 0, r.stderr);
+    const read = rel => fs.readFileSync(path.join(out, rel), "utf8");
+    for (const l of L.LANGS) {
+      const page = read(`${l}/index.html`);
+      assert.ok(page.startsWith(`<!doctype html>\n<html lang="${l}" data-static="/site/">`), l);
+      assert.ok(page.includes(`<title>${T[l].title.replace(/&/g, "&amp;")}</title>`), l + ": written in its language");
+      assert.ok(page.includes(`<link rel="canonical" href="https://example.test/site/${l}/">`), l);
+      for (const m of L.LANGS) assert.ok(page.includes(`<a href="/site/${m}/" data-lang="${m}"`), `${l}: link to ${m}`);
+      for (const m of page.matchAll(/\s(?:href|src)="(\/[^"]*)"/g)) assert.ok(m[1].startsWith("/site/"), `${l}: ${m[1]} is outside the site`);
+      assert.ok(!/fonts\.googleapis|fonts\.gstatic|\/api\/|\/host"|\/tenant-login"/.test(page), l + ": no fonts from elsewhere, no API, no host app");
+      assert.ok(page.includes(`<meta http-equiv="Content-Security-Policy" content="default-src 'self';`), l + ": a policy instead of the server's header");
+      assert.ok(page.includes('data-i18n="static_note">') && !page.includes('data-i18n="static_note" hidden'), l + ": says that it is a copy");
+    }
+    assert.ok(read("index.html").startsWith('<!doctype html>\n<html lang="en" data-static="/site/" data-static-root>'), "the site's own address");
+    const list = JSON.parse(read("apartments.json"));
+    assert.equal(list.sample_requests, false);
+    assert.equal(list.apartments.length, 5);
+    for (const a of list.apartments) {
+      assert.ok(a.sample && a.cin, a.name);
+      assert.ok(a.photo.startsWith("/site/img/levanto/") && fs.existsSync(path.join(out, a.photo.slice("/site/".length))), a.photo);
+      for (const k of ["address", "access_notes", "ical_url", "owner_email"]) assert.ok(!(k in a), `${a.name}: ${k} must not be published`);
+    }
+    // the page's own files and nothing else: no source code, tests, records or data
+    const files = [];
+    const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else files.push(path.relative(out, p).split(path.sep).join("/")); } };
+    walk(out);
+    assert.deepEqual(files.filter(f => !/^(index\.html|(it|en|de|fr)\/index\.html|apartments\.json|app\.css|levanto\.css|levanto\.js|levanto-i18n\.js|img\/levanto\/[\w/.-]+\.(svg|png|jpe?g|webp)|legal\/privacy-guest\.html|\.nojekyll)$/.test(f)), []);
+    assert.ok(!/fonts\.googleapis/.test(read("legal/privacy-guest.html")));
+
+    // with the address of the app, the links to the host app lead there
+    const withApp = build("--out", path.join(tmp, "with-app"), "--app", "https://app.example.test/");
+    assert.equal(withApp.status, 0, withApp.stderr);
+    const de = fs.readFileSync(path.join(tmp, "with-app", "de", "index.html"), "utf8");
+    assert.ok(de.includes('href="https://app.example.test/host"') && de.includes('href="https://app.example.test/tenant-login"'));
+    // a folder with other files in it is never emptied
+    const refused = build("--out", "test");
+    assert.notEqual(refused.status, 0);
+    assert.ok(fs.existsSync("test/levanto.test.js"));
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+});
+
 test("the tourist-tax rule of the sample apartments is the one the page states", () => {
   assert.ok(T.en.k1_p.includes("€" + LEVANTO_TAX.rate.toFixed(2)), "rate");
   assert.ok(T.en.k1_p.includes("under " + LEVANTO_TAX.exempt_under_age), "age");
@@ -756,7 +824,7 @@ test("the server sends the start page in the right language with strict headers,
     const moved = await get(from); assert.equal(moved.status, 302, from); assert.equal(moved.headers.get("location"), to, from);
   }
   const host = await get("/host"); assert.equal(host.status, 200); assert.ok((await host.text()).includes("/owner.js"));
-  for (const [file, type] of [["/levanto.js", /javascript/], ["/levanto-i18n.js", /javascript/], ["/levanto.css", /css/], ["/img/levanto/share.png", /image\/png/], ["/img/levanto/hero.svg", /image\/svg/], ["/legal/privacy-guest.html", /html/]]) {
+  for (const [file, type] of [["/levanto.js", /javascript/], ["/levanto-i18n.js", /javascript/], ["/levanto.css", /css/], ["/img/levanto/share.png", /image\/png/], ["/img/levanto/hero.svg", /image\/svg/], [html.match(/<img src="(\/img\/levanto\/art\/[^"]+)"/)[1], /^image\//], ["/legal/privacy-guest.html", /html/]]) {
     const f = await get(file); assert.equal(f.status, 200, file); assert.match(f.headers.get("content-type"), type, file);
   }
 

@@ -40,11 +40,15 @@ export function pageLang(query, acceptLanguage, saved) {
   return wanted.find(w => LANGS.includes(w.code))?.code || "en";
 }
 
-/** levanto.html with the texts of one language written in, and the head completed with what needs the site's address. */
-export function renderStartPage(html, texts, lang, baseUrl) {
+/**
+ * levanto.html with the texts of one language written in, and the head completed with what needs the site's address.
+ * `address(l)` is the address of the page in language l and `home` the site's own address (x-default); the static
+ * copy (scripts/build-pages.js) has a folder per language instead of the server's /?lang=xx.
+ */
+export function renderStartPage(html, texts, lang, baseUrl, { address: addressOf, home } = {}) {
   const t = key => (texts[lang] || {})[key] ?? texts.en[key];
   const base = String(baseUrl || "").replace(/\/+$/, "");
-  const address = l => `${base}/?lang=${l}`;
+  const address = addressOf || (l => `${base}/?lang=${l}`);
   const setAttr = (tag, attr, value) => tag.replace(new RegExp(`(\\s${attr}=")[^"]*"`), (_, start) => `${start}${esc(value)}"`);
 
   // elements marked data-i18n hold text only (test/levanto.test.js checks that), so the text ends at the next tag
@@ -61,7 +65,7 @@ export function renderStartPage(html, texts, lang, baseUrl) {
   const head = [
     `<link rel="canonical" href="${esc(address(lang))}">`,
     ...LANGS.map(l => `<link rel="alternate" hreflang="${l}" href="${esc(address(l))}">`),
-    `<link rel="alternate" hreflang="x-default" href="${esc(base)}/">`,
+    `<link rel="alternate" hreflang="x-default" href="${esc(home ?? base + "/")}">`,
     `<meta property="og:url" content="${esc(address(lang))}">`,
     `<meta property="og:locale" content="${LOCALE[lang] || LOCALE.en}">`,
     `<meta property="og:image" content="${esc(base)}/img/levanto/share.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">`,
