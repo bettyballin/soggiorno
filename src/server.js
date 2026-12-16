@@ -54,8 +54,9 @@ app.get("/tenant-login", (_, res) => res.sendFile(path.join(pub, "tenant-login.h
 app.get("/reset/:token", (_, res) => res.sendFile(path.join(pub, "reset.html")));
 // The start page leaves the server with the texts of the visitor's language already in it (src/startPage.js): the
 // language named in the address, else the one chosen earlier on this site (cookie sg_lang, set by the page's script),
-// else the browser's. The page needs no inline script or style, so it gets a strict content-security policy.
-const START_CSP = "default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+// else the browser's. The page needs no inline script or style, and it uses the fonts already on the visitor's device,
+// so it gets a strict content-security policy that allows nothing from other sites.
+const START_CSP = "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 const savedLang = req => /(?:^|;\s*)sg_lang=([a-z]{2})(?:;|$)/.exec(req.headers.cookie || "")?.[1];
 app.get("/", (req, res) => {
   const lang = pageLang(req.query.lang, req.headers["accept-language"], savedLang(req));

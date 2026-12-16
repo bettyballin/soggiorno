@@ -119,28 +119,44 @@
     a.station_min != null ? ["train", a.station_min === 0 ? t("station_0") : t("station_min", { n: a.station_min })] : null,
   ].filter(Boolean);
   const li = list => list.map(([i, txt]) => `<li>${icon(i)}${esc(txt)}</li>`).join("");
+  /**
+   * The card shows figures beside their symbols ("4", "2", "1 min") instead of sentences: the words stay for screen
+   * readers and appear on hover. Each feature is a symbol of its own (the dialog names them in full).
+   */
+  const FEATURE_ICON = {"sea_view": "f-sea", "balcony": "f-balcony", "terrace": "f-terrace", "garden": "f-garden", "wifi": "f-wifi", "ac": "f-ac", "washer": "f-washer", "dishwasher": "f-dish", "parking": "f-parking", "lift": "f-lift", "bike_storage": "bike", "board_storage": "board", "family": "f-family", "pets": "f-pets"};
+  const featIcon = f => icon(FEATURE_ICON[f] || "check");
+  const near = (min, zero, words) => (min === 0 ? [t(zero), t(zero)] : [t("min_n", { n: min }), t(words, { n: min })]);
+  const specs = a => [
+    a.sleeps ? ["users", String(a.sleeps), tn("sleeps", a.sleeps)] : null,
+    a.bedrooms != null ? ["bed", ...(a.bedrooms === 0 ? [t("studio"), t("studio")] : [String(a.bedrooms), tn("bedrooms", a.bedrooms)])] : null,
+    a.bathrooms ? ["bath", String(a.bathrooms), tn("bathrooms", a.bathrooms)] : null,
+    a.sqm ? ["area", `${a.sqm} m²`, `${a.sqm} m²`] : null,
+    a.beach_min != null ? ["beach", ...near(a.beach_min, "beach_0", "beach_min")] : null,
+    a.station_min != null ? ["train", ...near(a.station_min, "station_0", "station_min")] : null,
+  ].filter(Boolean);
+  const spec = ([i, short, words]) => (short === words ? `<li>${icon(i)}<span>${esc(short)}</span></li>`
+    : `<li data-tip="${esc(words)}">${icon(i)}<span aria-hidden="true">${esc(short)}</span><span class="sr-only">${esc(words)}</span></li>`);
+  const amenities = feats => `<ul class="amen" aria-label="${esc(t("d_features"))}">${feats.map(f => `<li data-tip="${esc(t("f_" + f))}">${featIcon(f)}<span class="sr-only">${esc(t("f_" + f))}</span></li>`).join("")}</ul>`;
   const price = a => (a.price_from ? `<span class="price">${esc(t("price_from")).replace("{price}", `<b>${esc(money(a.price_from))}</b>`)}</span>` : "");
   const tags = a => `<span class="tags">${a.area ? `<span class="chip on-photo">${icon("pin", "sm")}${esc(areaOf(a))}</span>` : ""}${a.sample ? `<span class="chip sample">${esc(t("example"))}</span>` : ""}</span>`;
   const codes = a => [a.cin ? `<b>CIN</b> <span>${esc(a.cin)}</span>` : "", a.cir ? `<b>CITRA</b> <span>${esc(a.cir)}</span>` : ""].filter(Boolean).join("<br>");
 
   function card(a) {
-    const feats = a.features || [], shown = feats.slice(0, 4), more = feats.length - shown.length;
-    const d = dists(a), ask = canAsk(a);
+    const feats = a.features || [], ask = canAsk(a);
     // The picture opens the dialog for the mouse only; keyboard and screen reader use the button below, which is
     // described by the apartment's name. The labels on the picture stay outside the hidden picture button.
+    // The description is left to the dialog; the CIN stays on the card, as every advert must show it.
     return `<article class="apt-card" id="apt-${a.id}">
       <div class="phw"><button type="button" class="ph" data-open="${a.id}" tabindex="-1" aria-hidden="true">${a.photo ? `<img src="${esc(a.photo)}" alt="" loading="lazy" width="800" height="600">` : `<span class="none">${icon("home")}</span>`}</button>${tags(a)}</div>
       <div class="b">
         <div class="head"><h3 id="apt-${a.id}-n">${esc(a.name)}</h3>${price(a)}</div>
-        <ul class="facts">${li(facts(a))}</ul>
-        ${descHtml(a)}
-        ${shown.length ? `<ul class="chips">${shown.map(f => `<li class="chip">${esc(t("f_" + f))}</li>`).join("")}${more > 0 ? `<li class="chip" title="${esc(feats.slice(4).map(f => t("f_" + f)).join(", "))}">+${more}</li>` : ""}</ul>` : ""}
-        ${d.length ? `<ul class="facts dist">${li(d)}</ul>` : ""}
+        <ul class="specs">${specs(a).map(spec).join("")}</ul>
+        ${feats.length ? amenities(feats) : ""}
         <div class="foot"><span class="code">${codes(a)}</span><button type="button" class="btn" data-open="${a.id}" aria-describedby="apt-${a.id}-n">${esc(t(ask ? "details_btn" : "details_only"))}${icon("next")}</button></div>
       </div>
     </article>`;
   }
-  const hostTile = () => `<article class="apt-card host-tile"><span class="ico">${icon("home", "lg")}</span><h3>${esc(t("tile_t"))}</h3><p>${esc(t("tile_p"))}</p><a class="btn ghost" href="#hosts">${esc(t("tile_btn"))}${icon("next")}</a></article>`;
+  const hostTile = () => `<article class="apt-card host-tile"><span class="ico">${icon("home", "lg")}</span><h3>${esc(t("tile_t"))}</h3><a class="btn ghost" href="#hosts">${esc(t("tile_btn"))}${icon("next")}</a></article>`;
 
   function renderApts() {
     const box = $("apts"), note = $("aptsNote");
@@ -250,7 +266,7 @@
         <ul class="facts">${li(facts(a))}${li(dists(a))}</ul>
         ${ask ? `<button type="button" class="btn jump" id="reqJump">${esc(t("rq_title"))}${icon("next")}</button>` : ""}
         ${descHtml(a)}
-        ${feats.length ? `<div><h3>${esc(t("d_features"))}</h3><ul class="chips">${feats.map(f => `<li class="chip">${esc(t("f_" + f))}</li>`).join("")}</ul></div>` : ""}
+        ${feats.length ? `<div><h3>${esc(t("d_features"))}</h3><ul class="chips">${feats.map(f => `<li class="chip">${featIcon(f)}${esc(t("f_" + f))}</li>`).join("")}</ul></div>` : ""}
         ${good ? `<div><h3>${esc(t("d_good"))}</h3><div class="kv">${good}</div></div>` : ""}
       </div>`;
     $("reqSample").hidden = !(a.sample && ask);
@@ -478,9 +494,9 @@
     window.addEventListener("popstate", syncFromHash);
     window.addEventListener("hashchange", syncFromHash);
 
-    // on paper the answers to the questions are printed too
+    // on paper the folded texts are printed too
     const opened = [];
-    window.addEventListener("beforeprint", () => document.querySelectorAll(".faq details:not([open])").forEach(d => { d.open = true; opened.push(d); }));
+    window.addEventListener("beforeprint", () => document.querySelectorAll("main details:not([open])").forEach(d => { d.open = true; opened.push(d); }));
     window.addEventListener("afterprint", () => { for (const d of opened.splice(0)) d.open = false; });
 
     loadApts();

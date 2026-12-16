@@ -664,8 +664,8 @@ test("the server sends the page in the visitor's language", () => {
   assert.ok(fs.existsSync("public/img/levanto/share.jpg"), "the picture for link previews");
 
   // characters that mean something in HTML arrive as text
-  const odd = renderStartPage(html, { en: { ...T.en, hero_title: 'A <b> & "c" $1', hero_alt: 'x" onload="y' } }, "en", "http://h");
-  assert.ok(odd.includes('data-i18n="hero_title">A &lt;b&gt; &amp; &quot;c&quot; $1</h1>'));
+  const odd = renderStartPage(html, { en: { ...T.en, hero_tag: 'A <b> & "c" $1', hero_alt: 'x" onload="y' } }, "en", "http://h");
+  assert.ok(odd.includes('data-i18n="hero_tag">A &lt;b&gt; &amp; &quot;c&quot; $1</span>'));
   assert.ok(odd.includes('alt="x&quot; onload=&quot;y"'));
   // an unknown language falls back to English, and the files on disk render too
   assert.ok(renderStartPage(html, T, "xx", "http://h").includes(`<title>${T.en.title}</title>`));
@@ -720,8 +720,21 @@ test("the pictures of the gallery are there, stay light, load nothing from elsew
       // opened on its own, an SVG runs in the site's own origin: no scripts, and nothing loaded from other sites
       assert.ok(!/<script|<foreignObject|\son[a-z]+\s*=|(?:href|src)\s*=\s*["'](?:https?:|\/\/)|url\(\s*["']?(?:https?:|\/\/)|@import/i.test(svg), src + " draws everything itself");
     }
-    for (const l of ["en", "it", "de", "fr"]) for (const k of [key, `art${n}_t`, `art${n}_p`]) assert.ok(T[l][k] && T[l][k].trim().length > 3, `${l}.${k}`);
+    for (const l of ["en", "it", "de", "fr"]) assert.ok(T[l][key] && T[l][key].trim().length > 3, `${l}.${key}`);
   }
+  // the pictures speak for themselves: no captions and no other words in the section, only its name for screen readers
+  const section = html.slice(html.indexOf('<section class="art" id="pictures"'), html.indexOf("</section>", html.indexOf('id="pictures"')));
+  assert.ok(section.length > 0 && !/<figcaption|<p\b/.test(section), "the gallery has no captions");
+  assert.deepEqual([...section.matchAll(/data-i18n="([^"]+)"/g)].map(m => m[1]), ["art_eyebrow"]);
+  assert.match(section, /<h2 class="sr-only" id="art-h" data-i18n="art_eyebrow">/);
+});
+
+test("cards: every feature an apartment can have is shown by a symbol of its own", () => {
+  const map = JSON.parse(/const FEATURE_ICON = (\{[^}]+\});/.exec(script)[1]);
+  const symbols = new Set([...html.matchAll(/<symbol id="i-([a-z0-9-]+)"/g)].map(m => m[1]));
+  assert.deepEqual(Object.keys(map).sort(), [...L.FEATURES].sort(), "a symbol for each feature, and none for a feature that does not exist");
+  for (const [f, i] of Object.entries(map)) assert.ok(symbols.has(i), `${f}: the page has no symbol i-${i}`);
+  assert.equal(new Set(Object.values(map)).size, Object.keys(map).length, "no two features share a symbol");
 });
 
 test("the static copy for GitHub Pages: the page in four languages and the samples as a file, nothing that needs the server", () => {

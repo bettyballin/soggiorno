@@ -12,8 +12,8 @@
  * What a static copy cannot do: there is no server behind it, so nothing is stored or sent. The sample apartments
  * show "This is an example" instead of the request form, and a note above the list says so. The host app is linked
  * only when --app (or APP_URL) names the address where the app runs; without it those links are left out.
- * The fonts are not loaded from Google in the copy, so its visitors' browsers contact no other site: the page then
- * uses the system font.
+ * Like the page itself, the copy loads nothing from other sites (no fonts either: it uses those on the visitor's
+ * device). Where an older page still names the Google fonts (the privacy notice), they are taken out.
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -22,7 +22,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PUB = path.join(ROOT, "public");
-/** The policy the server sends as a header (START_CSP in src/server.js), as a meta tag, without the Google fonts. */
+/** The policy the server sends as a header (START_CSP in src/server.js), as a meta tag; a copy sends no form. */
 export const STATIC_CSP = "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'";
 
 function readArgs(argv) {
