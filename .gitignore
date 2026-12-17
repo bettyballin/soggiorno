@@ -1,6 +1,6 @@
 node_modules
 .env
-data/
-uploads/
+/data/
+/uploads/
 .codegen.tmp.js
 _site/
