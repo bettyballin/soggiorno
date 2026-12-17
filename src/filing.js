@@ -62,7 +62,7 @@ export async function fileAlloggiati(bookingId, { auto = false } = {}) {
 const MONTHS_IT = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"];
 /** Everything a portal form may ask for one apartment and month, keyed by placeholder name. */
 export function portalData(apt, period) {
-  const bks = db.prepare("SELECT * FROM bookings WHERE apartment_id=? AND substr(from_date,1,7)=?").all(apt.id, period);
+  const bks = db.prepare("SELECT * FROM bookings WHERE apartment_id=? AND substr(from_date,1,7)=? AND status<>'cancelled'").all(apt.id, period);
   const breakdowns = bks.map(b => taxBreakdown(b, apt, db.prepare("SELECT * FROM guests WHERE booking_id=?").all(b.id)));
   const istat = istatSummary(apt, period);
   const [y, m] = period.split("-");
@@ -95,13 +95,13 @@ export function fileResolver(apt, period) {
     if (kind === "fixed") { const f = path.resolve(cfg.uploadDir, "recipe-files", path.basename(rest[0] || "")); return fs.existsSync(f) ? [f] : placeholder(); }
     if (kind === "istat_csv") { const f = path.join(tmp, `istat-${apt.id}-${period}.csv`); fs.writeFileSync(f, "\ufeff" + istatCsv(istatSummary(apt, period))); return [f]; }
     if (kind === "guest_list_csv") {
-      const rows = db.prepare("SELECT b.from_date, b.to_date, b.pax, g.surname, g.name, g.birth_date, g.citizenship, g.doc_type, g.doc_number FROM bookings b LEFT JOIN guests g ON g.booking_id=b.id WHERE b.apartment_id=? AND substr(b.from_date,1,7)=? ORDER BY b.from_date, g.id").all(apt.id, period);
+      const rows = db.prepare("SELECT b.from_date, b.to_date, b.pax, g.surname, g.name, g.birth_date, g.citizenship, g.doc_type, g.doc_number FROM bookings b LEFT JOIN guests g ON g.booking_id=b.id WHERE b.apartment_id=? AND substr(b.from_date,1,7)=? AND b.status<>'cancelled' ORDER BY b.from_date, g.id").all(apt.id, period);
       const esc = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
       const csv = ["arrivo;partenza;ospiti;cognome;nome;nascita;cittadinanza;documento;numero", ...rows.map(r => [r.from_date, r.to_date, r.pax, r.surname, r.name, r.birth_date, r.citizenship, r.doc_type, r.doc_number].map(esc).join(";"))].join("\n");
       const f = path.join(tmp, `guests-${apt.id}-${period}.csv`); fs.writeFileSync(f, "\ufeff" + csv); return [f];
     }
     if (kind === "guest_ids") {
-      const docs = db.prepare("SELECT d.stored_name FROM documents d JOIN bookings b ON b.id=d.booking_id WHERE b.apartment_id=? AND substr(b.from_date,1,7)=? AND d.kind='id' ORDER BY d.id").all(apt.id, period).map(d => path.resolve(cfg.uploadDir, d.stored_name)).filter(f => fs.existsSync(f));
+      const docs = db.prepare("SELECT d.stored_name FROM documents d JOIN bookings b ON b.id=d.booking_id WHERE b.apartment_id=? AND substr(b.from_date,1,7)=? AND b.status<>'cancelled' AND d.kind='id' ORDER BY d.id").all(apt.id, period).map(d => path.resolve(cfg.uploadDir, d.stored_name)).filter(f => fs.existsSync(f));
       return docs.length ? docs : placeholder();
     }
     if (kind === "receipt") {

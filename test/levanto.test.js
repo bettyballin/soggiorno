@@ -940,7 +940,7 @@ test("script: every text key it asks for exists, and no dictionary key is left u
   for (const a of L.AREAS) used.add("area_" + a);
   for (const f of L.FEATURES) used.add("f_" + f);
   for (const k of L.PHOTO_KINDS) used.add("pk_" + k);
-  for (const e of ["name", "email", "dates", "past", "order", "too_short", "too_long", "pax", "consent", "apartment", "slow", "limit", "busy", "network", "choose", "generic"]) {
+  for (const e of ["name", "email", "dates", "past", "order", "too_short", "too_long", "taken", "pax", "consent", "apartment", "slow", "limit", "busy", "network", "choose", "generic"]) {
     used.add("e_" + e);
     if (e !== "generic") assert.ok(script.includes(`"${e}"`), `the script does not know the error "${e}"`);
   }

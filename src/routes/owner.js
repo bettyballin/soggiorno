@@ -10,7 +10,8 @@ import { cfg, mocks } from "../config.js";
 import { sendMail } from "../integrations/email.js";
 import { runReminders, ensureInvoices, reminderText, DEFAULT_STEPS } from "../jobs/reminders.js";
 import { openDeadlines, hourly } from "../jobs/scheduler.js";
-import { syncApartment } from "../integrations/ical.js";
+import { syncApartment, calendarState, dropOrphanBlocks } from "../integrations/ical.js";
+import { feedToken, replaceFeedToken, feedUrl, addBlock, removeBlock, overlaps } from "../calendar.js";
 import { syncTables, search as codeSearch, tablesLoaded, TABLES } from "../integrations/allogCodes.js";
 import { discoverRecipe, PLACEHOLDERS, PLACEHOLDER_LABELS, FILE_PLACEHOLDERS } from "../integrations/recipes.js";
 import { startBuilder, applyBuilder, suggestBuilder, restartBuilder, backBuilder, finishBuilder, abortBuilder, storeFixedFile } from "../integrations/builder.js";
@@ -53,7 +54,10 @@ r.get("/dashboard", async (req, res) => {
         const bd = taxBreakdown(b, a, guests);
         return { ...b, nights: bd.nights, tax: bd.total, guests: guests.length, filings: db.prepare("SELECT kind,status,sent_at,receipt,error FROM filings WHERE booking_id=? ORDER BY id DESC").all(b.id), readiness: b.status === "filed" ? [] : alloggiatiReadiness(b).problems };
       });
-      return { ...a, rules: rulesOf(a), not_shown: a.listed ? notShownBecause(a, o.email) : null, bookings, taxPaid: db.prepare("SELECT id, period, amount, paid_at, reference, receipt_file IS NOT NULL AS has_receipt FROM tax_payments WHERE apartment_id=? ORDER BY period").all(a.id) };
+      // the calendar: the feed's address for the portals, the blocked dates, and what the last import of each portal calendar found
+      const { feed_token, ical_state, ...rest } = a;
+      const blocks = db.prepare("SELECT id, from_date, to_date, note, source, state FROM blocks WHERE apartment_id=? AND state<>'dismissed' ORDER BY from_date").all(a.id);
+      return { ...rest, feed_url: feedUrl(feedToken(a)), blocks, feeds: calendarState(a), rules: rulesOf(a), not_shown: a.listed ? notShownBecause(a, o.email) : null, bookings, taxPaid: db.prepare("SELECT id, period, amount, paid_at, reference, receipt_file IS NOT NULL AS has_receipt FROM tax_payments WHERE apartment_id=? ORDER BY period").all(a.id) };
     }
     const tenant = db.prepare("SELECT * FROM tenants WHERE apartment_id=? AND active=1").get(a.id);
     const invoices = tenant ? db.prepare("SELECT * FROM invoices WHERE tenant_id=? ORDER BY period DESC").all(tenant.id) : [];
@@ -69,7 +73,7 @@ r.get("/dashboard", async (req, res) => {
   const enquiries = db.prepare(`SELECT e.*, a.name apt_name FROM enquiries e JOIN apartments a ON a.id=e.apartment_id WHERE a.owner_id=? AND e.status='new' ORDER BY e.created_at DESC LIMIT 100`).all(req.ownerId);
   res.json({
     apartments: out, enquiries, settings: { enabled: settings?.enabled ?? 1, steps: settings ? JSON.parse(settings.steps_json) : DEFAULT_STEPS, auto_file: o.auto_file, lang: o.lang },
-    portals, taxHistory, baseUrl: cfg.baseUrl, town: { name: TOWN, tax: TOWN_TAX }, deadlines: openDeadlines(req.ownerId), plan: planInfo(o), owner: { id: o.id, name: o.name, email: o.email },
+    portals, taxHistory, baseUrl: cfg.baseUrl, town: { name: TOWN, tax: TOWN_TAX }, deadlines: openDeadlines(req.ownerId), overlaps: overlaps(req.ownerId), plan: planInfo(o), owner: { id: o.id, name: o.name, email: o.email },
     features: { ai: ai.enabled && ai.ok, aiStatus: ai, codeTables: tablesLoaded(), stripe: !mocks.stripe, email: !mocks.email, placeholders: PLACEHOLDERS, placeholderLabels: PLACEHOLDER_LABELS, filePlaceholders: FILE_PLACEHOLDERS },
   });
 });
@@ -135,6 +139,8 @@ r.put("/apartments/:id", (req, res) => {
   if (bad) return res.status(400).json({ error: bad });
   const set = APT_COLS.filter(c => c in b);
   if (set.length) db.prepare(`UPDATE apartments SET ${set.map(c => c + "=?").join(",")} WHERE id=?`).run(...set.map(c => b[c] ?? null), req.params.id);
+  // a portal calendar that is no longer read: the ranges it had closed open again (nothing else would ever take them away)
+  if ("ical_urls" in b && String(b.ical_urls ?? "") !== String(cur.ical_urls ?? "")) dropOrphanBlocks({ id: cur.id, ical_urls: b.ical_urls });
   res.json({ ok: true });
 });
 const photoDir = path.join(cfg.uploadDir, "photos"); fs.mkdirSync(photoDir, { recursive: true });
@@ -151,6 +157,21 @@ r.post("/apartments/:id/photo", photoUpload.single("file"), (req, res) => {
 r.delete("/apartments/:id/photo", (req, res) => { const a = apt(req, req.params.id); if (!a) return notFound(res); dropPhoto(a); db.prepare("UPDATE apartments SET photo=NULL WHERE id=?").run(a.id); res.json({ ok: true }); });
 r.delete("/apartments/:id", (req, res) => { if (!apt(req, req.params.id)) return notFound(res); db.prepare("DELETE FROM apartments WHERE id=?").run(req.params.id); res.json({ ok: true }); });
 r.post("/apartments/:id/ical-sync", async (req, res) => { const a = apt(req, req.params.id); if (!a) return notFound(res); res.json(await syncApartment(a)); });
+/* ---------- the apartment's own calendar: feed address and blocked dates (src/calendar.js) ---------- */
+/** A new feed address. Every portal that imports the old one gets "not found" from now on and has to be given the new one. */
+r.post("/apartments/:id/feed-token", (req, res) => {
+  const a = apt(req, req.params.id); if (!a || a.type !== "ST") return notFound(res);
+  res.json({ ok: true, feed_url: feedUrl(replaceFeedToken(a.id)) });
+});
+r.post("/apartments/:id/blocks", (req, res) => {
+  const a = apt(req, req.params.id); if (!a || a.type !== "ST") return notFound(res);
+  const out = addBlock(a, req.body && typeof req.body === "object" ? req.body : {});
+  if (out.error) return res.status(out.status).json({ error: out.error, ...(out.vars ? { vars: out.vars } : {}) });
+  res.json({ ok: true, id: out.id });
+});
+const ownBlock = (req, id) => db.prepare("SELECT k.* FROM blocks k JOIN apartments a ON a.id=k.apartment_id WHERE k.id=? AND a.owner_id=?").get(id, req.ownerId);
+/** Unblock: a block of the host's own is deleted; a range a portal marks as closed is set aside (see removeBlock). */
+r.delete("/blocks/:id", (req, res) => { const k = ownBlock(req, req.params.id); if (!k) return notFound(res); removeBlock(k); res.json({ ok: true }); });
 r.get("/apartments/:id/istat.csv", (req, res) => { const a = apt(req, req.params.id); if (!a) return notFound(res); const s = istatSummary(a, req.query.period || new Date().toISOString().slice(0, 7)); res.setHeader("Content-Type", "text/csv; charset=utf-8"); res.setHeader("Content-Disposition", `attachment; filename="istat-${a.name}-${s.period}.csv"`); res.send("﻿" + istatCsv(s)); });
 r.get("/apartments/:id/istat", (req, res) => { const a = apt(req, req.params.id); if (!a) return notFound(res); res.json(istatSummary(a, req.query.period || new Date().toISOString().slice(0, 7))); });
 
@@ -166,12 +187,23 @@ r.post("/apartments/:id/bookings", requirePlan, async (req, res) => {
     enquiry = Number.isInteger(eid) ? db.prepare("SELECT id FROM enquiries WHERE id=? AND apartment_id=? AND status='new'").get(eid, a.id) : null;
     if (!enquiry) return res.status(409).json({ error: "This booking request has already been answered" });
   }
+  // created from a range that a portal's calendar marks as closed (Booking.com does not say whether such a range is a
+  // reservation): the booking takes the range's place and stays tied to that calendar, so a later import finds it
+  // again, moves it with the portal's dates and cancels it if the portal drops it
+  let block = null;
+  if (b.block_id != null && b.block_id !== "") {
+    const kid = Number(b.block_id);
+    block = Number.isInteger(kid) ? db.prepare("SELECT * FROM blocks WHERE id=? AND apartment_id=? AND source<>'manual'").get(kid, a.id) : null;
+    if (!block) return res.status(409).json({ error: "This entry is no longer in the calendar" });
+  }
   const t = token();
   let info;
   db.exec("BEGIN");
   try {
-    info = db.prepare("INSERT INTO bookings (apartment_id,guest_name,email,from_date,to_date,pax,token,lang) VALUES (?,?,?,?,?,?,?,?)").run(a.id, b.guest_name, b.email || "", b.from_date, b.to_date, +b.pax || 1, t, b.lang || null);
+    info = db.prepare("INSERT INTO bookings (apartment_id,guest_name,email,from_date,to_date,pax,token,lang,source,external_uid,feed_key) VALUES (?,?,?,?,?,?,?,?,?,?,?)")
+      .run(a.id, b.guest_name, b.email || "", b.from_date, b.to_date, +b.pax || 1, t, b.lang || null, block ? block.source : "manual", block ? block.external_uid : null, block ? block.feed_key : null);
     if (enquiry) db.prepare("UPDATE enquiries SET status='accepted', booking_id=?, answered_at=datetime('now') WHERE id=?").run(info.lastInsertRowid, enquiry.id);
+    if (block) db.prepare("DELETE FROM blocks WHERE id=?").run(block.id);
     db.exec("COMMIT");
   } catch (e) { db.exec("ROLLBACK"); throw e; }
   const link = `${cfg.baseUrl}/g/${t}`;
@@ -189,6 +221,9 @@ r.put("/bookings/:id", (req, res) => {
   if (!bk) return notFound(res);
   const b = req.body, cols = ["guest_name", "email", "from_date", "to_date", "pax", "status", "lang"], set = cols.filter(c => c in b);
   if (set.length) db.prepare(`UPDATE bookings SET ${set.map(c => c + "=?").join(",")} WHERE id=?`).run(...set.map(c => b[c]), bk.id);
+  // The host restores a booking that an import cancelled: it is the host's from now on. It is no longer tied to the
+  // portal's calendar, or the next import would cancel it again; if the portal lists it again, the import finds it by its UID.
+  if (b.status && b.status !== "cancelled" && bk.status === "cancelled") db.prepare("UPDATE bookings SET cancelled_by=NULL, feed_missing_at=NULL, feed_key=NULL WHERE id=?").run(bk.id);
   res.json({ ok: true });
 });
 r.post("/bookings/:id/verify", (req, res) => {

@@ -173,6 +173,39 @@ if (!hasColumn("outbox", "owner_id")) {
     WHERE (t.email<>'' AND lower(t.email)=lower(outbox.to_addr)) OR (t.phone<>'' AND t.phone=outbox.to_addr)) WHERE owner_id IS NULL`);
 }
 
+// The apartment's own calendar (src/calendar.js), applied like the town site above: by checking what exists.
+//  - apartments.feed_token: the secret in the address of the apartment's iCal feed (/cal/<token>.ics). Replacing it
+//    cuts off everybody who has the old address. ical_state: what the last import of each portal calendar brought.
+//  - bookings.feed_key: which imported calendar a booking came from (a short hash of its address, never the address);
+//    feed_missing_at: when an import first found it gone from that calendar; cancelled_by: 'feed' when the importer
+//    cancelled it, so that it comes back if the portal lists it again.
+//  - blocks: date ranges that are not available without being a stay.
+//    Why a table of their own and not a booking with a status "blocked": every reader of `bookings` takes a row for
+//    guests who arrive: the police deadlines and the automatic filing, the reminders to guests, the tourist tax, the
+//    ISTAT figures, the guest lists for the portals, the exports and the dashboard's counts. A status would have to be
+//    filtered out in each of them, and one reader forgotten (or written later) would report a guest who does not
+//    exist to the police or count tax for nobody. A block also has no guest name and no check-in link, which a
+//    booking must have. In a table of their own, blocks cannot be mistaken for guests anywhere.
+//    source: 'manual' for the host's own blocks, else the portal whose calendar marks the dates as closed.
+//    state: 'active' (the dates are closed: in the month view and in the feed), 'mirror' (a portal's closed range
+//    that lay entirely inside dates already taken here when it first came: most likely the portal's copy of this
+//    calendar, so it is kept out of the feed and only remembered) or 'dismissed' (the host said it does not count).
+if (!hasColumn("apartments", "feed_token")) db.exec("ALTER TABLE apartments ADD COLUMN feed_token TEXT");
+if (!hasColumn("apartments", "ical_state")) db.exec("ALTER TABLE apartments ADD COLUMN ical_state TEXT");
+if (!hasColumn("bookings", "feed_key")) db.exec("ALTER TABLE bookings ADD COLUMN feed_key TEXT");
+if (!hasColumn("bookings", "feed_missing_at")) db.exec("ALTER TABLE bookings ADD COLUMN feed_missing_at TEXT");
+if (!hasColumn("bookings", "cancelled_by")) db.exec("ALTER TABLE bookings ADD COLUMN cancelled_by TEXT");
+db.exec(`
+CREATE UNIQUE INDEX IF NOT EXISTS ux_apartments_feed ON apartments(feed_token) WHERE feed_token IS NOT NULL;
+CREATE TABLE IF NOT EXISTS blocks (
+  id INTEGER PRIMARY KEY, apartment_id INTEGER NOT NULL REFERENCES apartments(id) ON DELETE CASCADE,
+  from_date TEXT NOT NULL, to_date TEXT NOT NULL, note TEXT,
+  source TEXT NOT NULL DEFAULT 'manual', state TEXT NOT NULL DEFAULT 'active' CHECK(state IN ('active','mirror','dismissed')),
+  external_uid TEXT, feed_key TEXT, feed_missing_at TEXT, created_at TEXT DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS ix_blocks_apt ON blocks(apartment_id, from_date);
+`);
+
 export const token = () => crypto.randomBytes(18).toString("base64url");
 export const nowIso = () => new Date().toISOString();
 

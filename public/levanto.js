@@ -31,7 +31,7 @@
    * shared by the booking form, the dialog and the next apartment; drafts: the message written to each apartment.
    * flash: a note above the list.
    */
-  const state = { lang: "en", apts: null, failed: false, loading: false, sampleRequests: false, open: null, openSeq: 0, opener: null, keep: {}, drafts: {}, sent: null, busy: false, flash: null };
+  const state = { lang: "en", apts: null, failed: false, loading: false, sampleRequests: false, open: null, openSeq: 0, opener: null, keep: {}, drafts: {}, taken: {}, sent: null, busy: false, flash: null };
 
   /* ---------- language ---------- */
   const t = (key, vars) => {
@@ -97,7 +97,7 @@
     $("hostsLink").href = SITE !== null ? `${SITE}${state.lang}/for-hosts/` : `/for-hosts?lang=${state.lang}`;
     for (const f of Object.values(FORMS)) { $(f.done).textContent = ""; bookError(f, null); } // the link there names the old language
     renderApts(); renderFlash();
-    if (state.open) { renderDialogApt(true); fillGuests(state.open); updateStay(); bookStay(FORMS.dlg); if (!$("reqDone").hidden) renderDone(); }
+    if (state.open) { renderDialogApt(true); fillGuests(state.open); updateStay(); renderTaken(); bookStay(FORMS.dlg); if (!$("reqDone").hidden) renderDone(); }
   }
   function chooseLang(l) {
     if (!LANGS.includes(l)) return;
@@ -378,6 +378,43 @@
     box.innerHTML = `<b>${esc(tn("nights", n))} · ${esc(tn("guests", pax))}</b>${tax > 0 ? `<span>${esc(t("stay_tax", { amount: money(tax, 2) }))}</span>` : ""}`;
   }
 
+  /* ---------- taken dates (request form): the nights that are no longer free. Dates only, nothing about who ---------- */
+  const TAKEN_SHOWN = 6, TAKEN_FRESH_MS = 60e3;
+  /** The apartment's taken ranges [from, to), as far as the page knows them; the server checks again when the request is sent. */
+  const takenOf = a => (a && state.taken[a.id] && state.taken[a.id].ranges) || [];
+  const hitsTaken = (a, from, to) => takenOf(a).some(([f, u]) => f < to && from < u);
+  function rangeText(from, to) {
+    const f = new Intl.DateTimeFormat(LOCALE[state.lang], { day: "numeric", month: "short", year: "numeric" }), a = new Date(from + "T12:00:00"), b = new Date(to + "T12:00:00");
+    return f.formatRange ? f.formatRange(a, b) : `${f.format(a)} – ${f.format(b)}`;
+  }
+  /** The next taken periods, from the chosen arrival on (or from today), as a short list under the date fields. */
+  function renderTaken() {
+    const a = state.open, today = todayIso(), from = $("rqFrom").value, start = isIso(from) && from > today ? from : today;
+    const all = a && canAsk(a) ? takenOf(a).filter(([, u]) => u > start) : [];
+    $("rqTaken").hidden = !all.length;
+    $("rqTakenList").innerHTML = all.slice(0, TAKEN_SHOWN).map(([f, u]) => `<li>${esc(rangeText(f, u))}</li>`).join("")
+      + (all.length > TAKEN_SHOWN ? `<li class="more">${esc(tn("rq_taken_more", all.length - TAKEN_SHOWN))}</li>` : "");
+  }
+  /** Chosen dates that overlap a taken period are said at once, under the date fields, without moving the focus. */
+  function checkTaken() {
+    const a = state.open, from = $("rqFrom").value, to = $("rqTo").value, err = $("rqErr"), shown = err.dataset.code === "taken";
+    renderTaken();
+    if (a && isIso(from) && isIso(to) && to > from && hitsTaken(a, from, to)) { if (!err.textContent || shown) showError("taken", true); }
+    else if (shown) clearError();
+  }
+  /** Asks the server which dates of an apartment are taken; `force` after the server refused dates the page thought free. */
+  async function loadTaken(a, force) {
+    if (SITE !== null || !canAsk(a)) return; // the static copy has no server to ask
+    const have = state.taken[a.id];
+    if (have && !force && Date.now() - have.at < TAKEN_FRESH_MS) return;
+    try {
+      const r = await fetch(`/api/public/apartments/${a.id}/taken`, { cache: force ? "reload" : "default", headers: { Accept: "application/json" } });
+      const data = r.ok ? await r.json() : null;
+      if (data && Array.isArray(data.taken)) state.taken[a.id] = { at: Date.now(), ranges: data.taken.filter(x => Array.isArray(x) && isIso(x[0]) && isIso(x[1]) && x[0] < x[1]) };
+    } catch { /* without the list the form still works: the server checks the dates of every request */ }
+    if (state.open === a && !$("reqForm").hidden) checkTaken();
+  }
+
   /* ---------- booking: dates and guests, then on to the hosts' booking page ---------- */
   /** The same form twice: the band on the page (with a choice of apartment) and the one in the dialog of an apartment. */
   const FORMS = {
@@ -466,15 +503,16 @@
   }
 
   /* ---------- the request form (for an apartment without a booking page) ---------- */
-  const FIELD = { name: "rqName", email: "rqEmail", dates: "rqFrom", past: "rqFrom", order: "rqTo", too_short: "rqTo", too_long: "rqTo", pax: "rqPax", consent: "rqOk" };
-  const CODES = ["name", "email", "dates", "past", "order", "too_short", "too_long", "pax", "consent", "apartment", "slow", "limit", "busy", "network", "choose"];
+  const FIELD = { name: "rqName", email: "rqEmail", dates: "rqFrom", past: "rqFrom", order: "rqTo", too_short: "rqTo", too_long: "rqTo", taken: "rqFrom", pax: "rqPax", consent: "rqOk" };
+  const CODES = ["name", "email", "dates", "past", "order", "too_short", "too_long", "taken", "pax", "consent", "apartment", "slow", "limit", "busy", "network", "choose"];
   /** The text of an error; `a` is the apartment it is about (its beds, its shortest and longest stay). */
   const errorText = (code, a, most = mostNights(a)) => t("e_" + (CODES.includes(code) ? code : "generic"), { n: code === "too_short" ? (a && a.min_nights) || 2 : (a && a.sleeps) || 16, max: most });
   function clearError() {
-    $("rqErr").textContent = "";
+    $("rqErr").textContent = ""; delete $("rqErr").dataset.code;
     document.querySelectorAll("#reqForm [aria-invalid]").forEach(el => { el.removeAttribute("aria-invalid"); el.removeAttribute("aria-describedby"); });
   }
-  function showError(code) {
+  /** `quiet`: said where it belongs, but the focus stays where the visitor is (dates that turn out to be taken). */
+  function showError(code, quiet) {
     clearError();
     const err = $("rqErr");
     let el = FIELD[code] ? $(FIELD[code]) : null;
@@ -482,8 +520,10 @@
     // The message goes right under the field it is about: on a phone the end of the form is far below the screen.
     const at = el && (el.closest(".two") || el.closest("label"));
     if (at) at.after(err); else $("rqSend").before(err);
-    err.textContent = errorText(code, state.open);
-    if (el) { el.setAttribute("aria-invalid", "true"); el.setAttribute("aria-describedby", "rqErr"); el.focus(); }
+    err.textContent = errorText(code, state.open); err.dataset.code = code;
+    for (const x of code === "taken" ? [$("rqFrom"), $("rqTo")] : el ? [el] : []) { x.setAttribute("aria-invalid", "true"); x.setAttribute("aria-describedby", "rqErr"); }
+    if (quiet) return;
+    if (el) el.focus();
     err.scrollIntoView({ block: "nearest" });
   }
   function readForm() {
@@ -501,6 +541,7 @@
     if (a.min_nights && v.to_date < addDays(v.from_date, a.min_nights)) return "too_short";
     if (v.to_date > addDays(v.from_date, mostNights(a))) return "too_long";
     if (v.from_date > addDays(today, MAX_AHEAD_DAYS)) return "dates";
+    if (hitsTaken(a, v.from_date, v.to_date)) return "taken";
     if (v.pax < 1 || v.pax > (a.sleeps || 16)) return "pax";
     if (v.name.length < 2) return "name";
     if (!EMAIL.test(v.email)) return "email";
@@ -551,8 +592,11 @@
       // the server does not pass requests to sample apartments on (any more): say so instead of the form
       state.sampleRequests = false; renderApts();
       if (here()) { renderDialogApt(); showPanel("reqNo"); $("reqNo").focus(); }
-    } else if (here()) showError(result);
-    else flash({ kind: "error", apt: a.name, code: result, of: { sleeps: a.sleeps, min_nights: a.min_nights } });
+    } else {
+      if (here()) showError(result);
+      else flash({ kind: "error", apt: a.name, code: result, of: { sleeps: a.sleeps, min_nights: a.min_nights } });
+      if (result === "taken") loadTaken(a, true); // somebody was faster, or the list on the page was old: show the dates as they are now
+    }
   }
   const summary = s => t("rd_summary", { apt: s.apt, from: longDate(s.from_date), to: longDate(s.to_date), guests: tn("guests", s.pax) });
   function renderDone() {
@@ -579,7 +623,7 @@
     $("rqName").value = k.name || ""; $("rqEmail").value = k.email || ""; $("rqPhone").value = k.phone || "";
     $("rqMsg").value = state.drafts[a.id] || "";
     $("rqOk").checked = false; $("rqWeb").value = ""; $("rqPax").value = "";
-    renderDialogApt(); fillGuests(a); updateStay();
+    renderDialogApt(); fillGuests(a); updateStay(); renderTaken(); loadTaken(a);
     if (!dlg.open) { if (dlg.showModal) dlg.showModal(); else dlg.setAttribute("open", ""); dlg.focus(); }
     document.documentElement.style.overflow = "hidden";
     $("reqApt").scrollTop = 0; dlg.scrollTop = 0; dlg.querySelector(".req-side").scrollTop = 0;
@@ -867,6 +911,7 @@
     for (const id of ["reqX", "rdClose", "rsClose"]) $(id).addEventListener("click", closeApt);
     $("reqForm").addEventListener("submit", send);
     for (const id of ["rqFrom", "rqTo", "rqPax"]) $(id).addEventListener("change", updateStay);
+    for (const id of ["rqFrom", "rqTo"]) $(id).addEventListener("change", checkTaken);
     $("reqForm").addEventListener("input", e => { if (e.target.hasAttribute("aria-invalid")) clearError(); });
     window.addEventListener("popstate", () => {
       // closing: by the Back button (the dialog is still open here) or by our own step back after the dialog closed

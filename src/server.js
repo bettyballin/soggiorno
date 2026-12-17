@@ -6,7 +6,7 @@ import { ocrWarmUp } from "./integrations/ocr.js";
 import fs from "node:fs";
 import { cfg, mocks } from "./config.js";
 import { webhookHandler } from "./integrations/stripe.js";
-import { hourly, daily } from "./jobs/scheduler.js";
+import { hourly, daily, calendarSync } from "./jobs/scheduler.js";
 import { sendMail } from "./integrations/email.js";
 import auth from "./routes/auth.js";
 import owner from "./routes/owner.js";
@@ -15,6 +15,7 @@ import tenant from "./routes/tenant.js";
 import pay from "./routes/pay.js";
 import demoPortal from "./routes/demoPortal.js";
 import site from "./routes/public.js";
+import calendar from "./routes/calendar.js";
 import { seedIfEmpty } from "./seed.js";
 import { rateLimit } from "./ratelimit.js";
 import { sitePage, pageLang } from "./startPage.js";
@@ -38,6 +39,8 @@ app.use("/api/guest", rateLimit({ windowMs: 60e3, max: 60 }), guest);
 app.use("/api/tenant", rateLimit({ windowMs: 60e3, max: 60 }), tenant);
 app.use("/api/pay", pay);
 app.use("/api/public", rateLimit({ windowMs: 60e3, max: 120 }), site);
+// each apartment's calendar as an iCal feed for the portals; the limit makes guessing an address pointless
+app.use("/cal", rateLimit({ windowMs: 60e3, max: 120 }), calendar);
 app.use("/demo-portal", demoPortal);
 app.get("/api/health", (_, res) => res.json({ ok: true, mocks, version: "0.4.1" }));
 
@@ -97,6 +100,8 @@ app.use((err, _req, res, _next) => {
 
 seedIfEmpty();
 cron.schedule("7 * * * *", () => hourly().then(r => console.log("[hourly]", JSON.stringify(r))), { timezone: cfg.tz });
+// the portals' calendars every 15 minutes: the run at :07 is part of the hourly jobs (see jobs/scheduler.js)
+cron.schedule("22,37,52 * * * *", () => calendarSync().then(r => { if (r.ical || r.errors.length) console.log("[calendar]", JSON.stringify(r)); }).catch(e => console.error("[calendar]", e)), { timezone: cfg.tz });
 cron.schedule(cfg.reminderCron, () => daily().then(r => console.log("[daily]", JSON.stringify(r))), { timezone: cfg.tz });
 
 ocrWarmUp();

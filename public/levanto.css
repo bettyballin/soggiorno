@@ -448,6 +448,14 @@ dialog.req::backdrop{background:rgba(51,36,27,.55);-webkit-backdrop-filter:blur(
 .req-form .err{font-size:13.5px;font-weight:600;margin:-4px 0 0}
 .stay{font-size:13.5px;color:var(--ink);background:var(--cream);border-left:3px solid var(--caramel);padding:10px 12px;display:flex;flex-direction:column;gap:2px}
 .stay b{color:var(--espresso)}
+/* the request form's list of dates that are taken (levanto.js, renderTaken): dates only */
+.taken{display:grid;gap:7px;margin-top:-4px;font-size:13px;color:var(--ink)}
+.taken p{margin:0;line-height:1.45}
+.taken p b{color:var(--espresso)}
+.taken p span{color:var(--mocha)}
+.taken ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+.taken li{padding:3px 9px;border:1px solid var(--ctrl);border-radius:2px;background:var(--cream);color:var(--espresso);white-space:nowrap;font-variant-numeric:tabular-nums}
+.taken li.more{border-color:transparent;background:none;color:var(--mocha);padding-left:2px}
 .hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
 .req-done{display:flex;flex-direction:column;align-items:flex-start;gap:14px;margin:auto 0;padding:12px 0;outline:0}
 .req-done h3{font-size:28px;line-height:1.15}

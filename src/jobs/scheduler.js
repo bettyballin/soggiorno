@@ -2,6 +2,11 @@
  * All recurring automation. Hourly and daily entry points are called by cron in server.js, or by
  * `npm run jobs -- hourly|daily`. Every job is idempotent: alerts are recorded in the alerts table so a
  * host is told once, and filings are only attempted when everything is ready.
+ * The portals' calendars are read more often than the rest: every 15 minutes (calendarSync; server.js runs it at
+ * 7, 22, 37 and 52 minutes past the hour, the first of them as part of the hourly jobs). A portal re-reads our feed
+ * only every one to several hours, so that side sets the pace of the whole sync; our side should not add to it. A
+ * request per calendar every quarter of an hour is far below what the portals' export addresses are made for, and it
+ * means a new booking on one portal is in our feed, ready for the others, within 15 minutes.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -26,17 +31,27 @@ export async function hourly() {
   }
   return report;
 }
+let syncing = false;
 async function icalSync(r) {
-  for (const a of db.prepare("SELECT * FROM apartments WHERE type='ST' AND ical_urls IS NOT NULL AND ical_urls<>''").all()) {
-    const out = await syncApartment(a); r.ical += out.added + out.updated;
-    if (out.errors.length) r.errors.push(...out.errors);
-  }
+  if (syncing) return r; // the run before is still waiting for a slow portal: the next one does the work
+  syncing = true;
+  try {
+    for (const a of db.prepare("SELECT * FROM apartments WHERE type='ST' AND ical_urls IS NOT NULL AND ical_urls<>''").all()) {
+      // one apartment that cannot be read must not keep the others from being read
+      try {
+        const out = await syncApartment(a); r.ical += out.added + out.updated + out.cancelled + out.restored;
+        if (out.errors.length) r.errors.push(...out.errors.map(e => `${a.name}: ${e}`));
+      } catch (e) { r.errors.push(`${a.name}: ${e.message}`); console.error("calendar import", a.id, e); }
+    }
+  } finally { syncing = false; }
   return r;
 }
+/** The calendar import on its own, between the hourly runs. */
+export const calendarSync = () => icalSync({ ical: 0, errors: [] });
 /** Remind guests who have not completed check-in: 3 days before arrival, 1 day before, and on arrival day. */
 async function nudgeGuests(r) {
   const rows = db.prepare(`SELECT b.*, a.name apt, a.owner_id FROM bookings b JOIN apartments a ON a.id=b.apartment_id
-    WHERE b.email<>'' AND b.status<>'filed' AND b.from_date BETWEEN ? AND ? AND (SELECT COUNT(*) FROM guests g WHERE g.booking_id=b.id) < b.pax`).all(today(), new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 10));
+    WHERE b.email<>'' AND b.status NOT IN ('filed','cancelled') AND b.from_date BETWEEN ? AND ? AND (SELECT COUNT(*) FROM guests g WHERE g.booking_id=b.id) < b.pax`).all(today(), new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 10));
   for (const b of rows) {
     const daysLeft = Math.round((Date.parse(b.from_date) - Date.parse(today())) / 864e5);
     const key = daysLeft <= 0 ? "d0" : daysLeft === 1 ? "d1" : daysLeft === 3 ? "d3" : null;
@@ -88,7 +103,7 @@ export function zonedTime(date, time, tz = cfg.tz) {
 }
 /** Arrivals in the last 24h (plus today) without a police filing, with what is blocking them. */
 export function openDeadlines(ownerId) {
-  const rows = db.prepare(`SELECT b.*, a.name apt, a.checkin, a.checkout FROM bookings b JOIN apartments a ON a.id=b.apartment_id WHERE a.owner_id=? AND b.status<>'filed' AND b.from_date<=? AND b.to_date>=? ORDER BY b.from_date`)
+  const rows = db.prepare(`SELECT b.*, a.name apt, a.checkin, a.checkout FROM bookings b JOIN apartments a ON a.id=b.apartment_id WHERE a.owner_id=? AND b.status NOT IN ('filed','cancelled') AND b.from_date<=? AND b.to_date>=? ORDER BY b.from_date`)
     .all(ownerId, today(), new Date(Date.now() - 2 * 864e5).toISOString().slice(0, 10));
   return rows.map(b => {
     const arrival = zonedTime(b.from_date, clockTime(b.checkin, "15:00"));
@@ -100,7 +115,7 @@ export function openDeadlines(ownerId) {
 /** File automatically when everything is ready and the host has auto-filing on. */
 async function autoFile(r) {
   const rows = db.prepare(`SELECT b.id, b.guest_name, a.name apt, o.email, o.id owner_id FROM bookings b JOIN apartments a ON a.id=b.apartment_id JOIN owners o ON o.id=a.owner_id
-    WHERE o.auto_file=1 AND b.status<>'filed' AND b.from_date<=? AND b.to_date>=? AND NOT EXISTS (SELECT 1 FROM filings f WHERE f.booking_id=b.id AND f.status IN ('sent','tested','queued'))`).all(today(), new Date(Date.now() - 2 * 864e5).toISOString().slice(0, 10));
+    WHERE o.auto_file=1 AND b.status NOT IN ('filed','cancelled') AND b.from_date<=? AND b.to_date>=? AND NOT EXISTS (SELECT 1 FROM filings f WHERE f.booking_id=b.id AND f.status IN ('sent','tested','queued'))`).all(today(), new Date(Date.now() - 2 * 864e5).toISOString().slice(0, 10));
   for (const b of rows) {
     const bk = db.prepare("SELECT * FROM bookings WHERE id=?").get(b.id);
     if (!alloggiatiReadiness(bk).ready) continue;
@@ -178,6 +193,6 @@ export function backup() {
 }
 
 if (process.argv[1] && process.argv[1].endsWith("scheduler.js")) {
-  const which = process.argv[2] === "daily" ? daily : hourly;
+  const which = process.argv[2] === "daily" ? daily : process.argv[2] === "calendar" ? calendarSync : hourly;
   which().then(r => { console.log(r); process.exit(0); });
 }

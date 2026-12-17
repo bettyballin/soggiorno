@@ -4,7 +4,7 @@ window.api = async (path, opts = {}) => {
   if (o.body && !(o.body instanceof FormData)) { o.headers["Content-Type"] = "application/json"; o.body = JSON.stringify(o.body); }
   const r = await fetch("/api" + path, o);
   const data = r.headers.get("content-type")?.includes("json") ? await r.json() : await r.text();
-  if (!r.ok) throw new Error(data.error || r.statusText);
+  if (!r.ok) { const e = new Error(data.error || r.statusText); e.data = data; throw e; }
   return data;
 };
 window.eur = n => (+n || 0).toLocaleString("en-IE", { style: "currency", currency: "EUR" });

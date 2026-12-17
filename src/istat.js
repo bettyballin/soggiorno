@@ -11,7 +11,7 @@ const norm = s => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpp
 const countryOf = g => { const u = norm(g.citizenship); return COUNTRIES_IT[u] || COUNTRY_ALIASES[u] || (u || "NON INDICATO"); };
 
 export function istatSummary(apt, period) {
-  const bks = db.prepare("SELECT * FROM bookings WHERE apartment_id=? AND substr(from_date,1,7)=?").all(apt.id, period);
+  const bks = db.prepare("SELECT * FROM bookings WHERE apartment_id=? AND substr(from_date,1,7)=? AND status<>'cancelled'").all(apt.id, period);
   const byCountry = {}; let arrivals = 0, presences = 0;
   for (const b of bks) {
     const guests = db.prepare("SELECT * FROM guests WHERE booking_id=?").all(b.id);
