@@ -30,6 +30,12 @@ const host = u => { try { return new URL(u).host; } catch { return u || ""; } };
 /** "2 apartments" in the current language: the dictionary holds the singular and the plural word. */
 const plural = (n, w) => `${n} ${n === 1 ? _(w) : _(w + "s")}`;
 const KIND = () => ({ alloggiati: _("Police"), comune: _("Comune"), istat: "ISTAT" });
+/** Where a booking or a closed range came from; "manual" is what the host entered here. */
+const SRC = () => ({ manual: _("Direct"), airbnb: "Airbnb", booking: "Booking.com", vrbo: "Vrbo", holidu: "Holidu", ical: "iCal" });
+const srcName = s => SRC()[s || "manual"] || "iCal", srcClass = s => (SRC()[s || "manual"] ? s || "manual" : "ical");
+/** A cancelled booking stays in the list, but it is no stay: not counted, not in the calendar. */
+const live = b => b.status !== "cancelled";
+const closeModals = () => document.querySelectorAll(".modal").forEach(x => x.remove());
 
 /* ---------- language: IT / EN / DE buttons on every page (sidebar + login) ---------- */
 function langButtons() { return ["it", "en", "de", "fr"].map(l => `<button type="button" class="${LANG === l ? "on" : ""}" onclick="chooseLang('${l}')">${l.toUpperCase()}</button>`).join(""); }
@@ -71,7 +77,7 @@ function render() {
   document.querySelectorAll(".nav [data-tab]").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
   const choose = `<a onclick="subscribe()" style="cursor:pointer;font-weight:600">${_("Choose a plan")}</a>`;
   $("planBar").innerHTML = D.plan.plan === "free" ? _("Free plan") : D.plan.ok ? (D.plan.status === "trialing" ? `${_("Trial until {d}", { d: D.plan.trialEnds })} · ${choose}` : `${esc(D.plan.plan)} ${_("plan")}`) : `<span class="err">${_("Trial ended")}</span> · ${choose}`;
-  const n = D.deadlines.length + awaiting().length + requests().length;
+  const n = D.deadlines.length + awaiting().length + requests().length + clashes().length;
   $("todayCount").textContent = n; $("todayCount").hidden = !n;
   ({ today: renderToday, stats: renderStats, st: renderST, lt: renderLT, portals: renderPortals, account: renderAccount })[tab]();
 }
@@ -80,6 +86,8 @@ let filingsCache = [];
 const awaiting = () => filingsCache.filter(f => f.status === "awaiting-review");
 /** Open booking requests sent from the public Levanto page. */
 const requests = () => D.enquiries || [];
+/** Entries of one apartment's calendar that share a night (dashboard → overlaps). */
+const clashes = () => D.overlaps || [];
 
 /* ---------- TODAY ---------- */
 async function renderToday() {
@@ -87,12 +95,13 @@ async function renderToday() {
   const pendingDocs = LT().flatMap(a => a.docs.filter(d => d.status === "pending").map(d => ({ ...d, apt: a })));
   const overdue = LT().filter(a => a.light === "r");
   const overdueSum = overdue.reduce((s, a) => s + (a.current?.amount || 0), 0);
-  const upcoming = ST().flatMap(a => a.bookings.filter(b => b.from_date > today && b.from_date <= new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10)).map(b => ({ ...b, apt: a })));
+  const upcoming = ST().flatMap(a => a.bookings.filter(b => live(b) && b.from_date > today && b.from_date <= new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10)).map(b => ({ ...b, apt: a })));
   const late = D.deadlines.filter(d => d.hoursLeft <= 0).length;
-  const n = D.deadlines.length + awaiting().length + requests().length;
+  const n = D.deadlines.length + awaiting().length + requests().length + clashes().length;
   // requests may lie up to two years ahead: the year is shown when it is not the current one; what a visitor typed may be one long unbroken string
   const dy = d => dayName(d) + (d.slice(0, 4) === today.slice(0, 4) ? "" : " " + d.slice(0, 4)), wrap = s => `<span style="overflow-wrap:anywhere">${s}</span>`;
   const rq = requests().map(e => item(`${wrap(esc(e.name))} <span class="muted">· ${esc(e.apt_name)}</span>`, `${dy(e.from_date)} → ${dy(e.to_date)} · ${plural(e.pax, "guest")}${e.message ? ` · ${wrap(esc(e.message.length > 90 ? e.message.slice(0, 90) + "…" : e.message))}` : ""}`, `${ibtn("check", _("Accept and create the booking"), `acceptRequest(${e.id})`, "sm")}${ibtn("eye", _("Open request"), `requestDetail(${e.id})`)}`));
+  const cl = clashes().map(clashItem);
   head(_("Today"), `${longDate(today)} · ${n ? _("<b>{n}</b> to decide", { n }) : _("all clear")}`, `${ibtn("play", _("Run the hourly jobs now"), "api('/owner/jobs/run',{method:'POST'}).then(()=>{toast(_('Jobs ran'));reload()})", "ghost")}${ST().length ? `<button class="btn" onclick="bookingForm(${ST()[0].id})">${ic("plus")}${_("Booking")}</button>` : ""}`);
   const dl = D.deadlines.map(d => item(`${esc(d.guest_name)} <span class="muted">· ${esc(d.apt)}</span>`, `${d.hoursLeft <= 0 ? pill("bad", _("Deadline passed")) : pill(d.problems.length ? "warn" : "good", _("{h} h left", { h: d.hoursLeft }))}${d.problems.length ? " · " + esc(d.problems.join("; ")) : ""}`, `${d.problems.length ? "" : ibtn("send", _("File with the police now"), `fileNow(${d.id})`, "sm")}${ibtn("eye", _("Open booking"), `bookingDetail(${d.id})`)}`));
   const aw = awaiting().map(f => item(`${esc(KIND()[f.kind] || f.kind)} <span class="muted">· ${esc(f.apt_name)} · ${JSON.parse(f.payload || "{}").period || ""}</span>`, _("Filled in, stopped before submit"), `${ilink("eye", _("Screenshot"), `/api/owner/filings/${f.id}/screenshot`)}${ibtn("check", _("Approve and submit"), `approveFiling(${f.id})`, "sm")}`));
@@ -108,6 +117,7 @@ async function renderToday() {
    </div>
    <div class="grid cols2" style="gap:24px 32px">
     <div>
+     ${cl.length ? section(`${_("Calendar: overlapping entries")}${tip(_("Two entries of one apartment share a night. Portals re-read this calendar only every few hours, so two guests can book the same nights in between. Sort it out with the guests or the portal; the line goes when the entries no longer overlap."))}`, cl, "", "", "warn") : ""}
      ${rq.length || ST().some(a => a.listed) ? section(_("Booking requests"), rq, _("No open requests"), `<a href="/#apartments" target="_blank">${_("Levanto page")}</a>`, "inbox") : ""}
      ${section(_("Police filings"), dl, _("Nothing due"), tabLink("st", _("All bookings")), "shield")}
      ${section(_("Awaiting review"), aw, _("Nothing to review"), tabLink("portals", _("Filing log")), "eye")}
@@ -116,20 +126,37 @@ async function renderToday() {
     <div>
      ${section(_("Overdue rent"), od, _("All paid"), tabLink("lt", _("All tenants")), "euro")}
      ${section(_("Tenant documents"), docs, _("No uploads"), "", "doc")}
-     <div class="section"><div class="sec-head"><h3>${ic("bolt")}${_("Automation")}${tip(_("Hourly: calendar import, guest reminders (3 days, 1 day, arrival), deadline alerts, auto-filing, autopay. Daily: rent reminders, backup. Monthly on the 3rd: comune and ISTAT drafts for opted-in apartments."))}</h3></div>
+     <div class="section"><div class="sec-head"><h3>${ic("bolt")}${_("Automation")}${tip(_("Every 15 minutes: calendar import. Hourly: guest reminders (3 days, 1 day, arrival), deadline alerts, auto-filing, autopay. Daily: rent reminders, backup. Monthly on the 3rd: comune and ISTAT drafts for opted-in apartments."))}</h3></div>
       <div style="display:flex;flex-direction:column;gap:12px;padding:14px 0">
        <label class="check"><input type="checkbox" ${D.settings.auto_file ? "checked" : ""} onchange="api('/owner/settings',{method:'PUT',body:{auto_file:this.checked}}).then(()=>toast(_('Saved')))"><span>${_("File with the police automatically once a booking is verified")}</span></label>
        <div class="meta">
         ${iw("id", "good", _("ID reading · local OCR"), _("The machine-readable zone is read on this server; nothing leaves it"))}
         ${D.features.ai ? iw("ai", "good", `AI · ${esc(ai.model || "")}${ai.local ? " (" + _("local") + ")" : ""}`, _("Reads printed ID sides and pre-fills portal forms")) : ai.enabled ? iw("ai", "bad", _("AI not reachable"), ai.detail || _("Check the AI settings in .env")) : iw("ai", "", _("AI off"), _("Optional: set AI_PROVIDER in .env — Mistral, Gemini, Anthropic or a local Ollama"))}
         ${D.features.codeTables ? iw("list", "good", _("Code tables"), _("Alloggiati Web code tables loaded")) : iw("list", "warn", _("Code tables missing"), _("Portals → sync the Alloggiati code tables"))}
-        ${iw("calendar", cal ? "good" : "", `${_("Calendar sync")} · ${cal}`, _("Apartments importing an Airbnb / Booking.com calendar"))}
+        ${iw("calendar", cal ? "good" : "", `${_("Calendar sync")} · ${cal}`, _("Apartments importing a portal's calendar (Airbnb, Booking.com, Vrbo, Holidu)"))}
         ${iw("bell", D.settings.enabled ? "good" : "warn", `${_("Rent reminders")} · ${D.settings.enabled ? _("on") : _("paused")}`, _("Long-term → Overdue reminders"))}
        </div>
       </div></div>
     </div></div>`;
 }
 function setTabKeep(t) { tab = t; render(); }
+/** One side of an overlap in words: whose entry, and its dates. */
+function clashSide(e) {
+  const dm = d => new Date(d + "T12:00:00").toLocaleDateString(LOCALE(), { day: "numeric", month: "short" });
+  const dates = `<span class="num">${dm(e.from_date)} → ${dm(e.to_date)}</span>`;
+  if (e.kind === "booking") return `${esc(e.guest_name)} <span class="tag">${esc(srcName(e.source))}</span> ${dates}`;
+  return `${e.source === "manual" ? _("Blocked") : _("Closed on {p}", { p: esc(srcName(e.source)) })} ${dates}`;
+}
+function clashItem(c) {
+  const open = ibtn("calendar", _("Open the calendar"), `view={apt:${c.apartment_id},month:'${c.from_date.slice(0, 7)}'};setTabKeep('st')`);
+  const bookings = [c.a, c.b].filter(e => e.kind === "booking").map(e => ibtn("eye", `${_("Open booking")}: ${e.guest_name}`, `bookingDetail(${e.id})`)).join("");
+  const title = `${esc(c.apt_name)} <span class="muted">· ${dayName(c.from_date)} → ${dayName(c.to_date)}</span>`;
+  if (!c.mirror) return item(title, `${clashSide(c.a)} ↔ ${clashSide(c.b)}`, `${bookings}${open}`);
+  // a range a portal shows as closed on nights already taken here: its copy of this calendar, or a reservation made there
+  const k = c.a.state === "mirror" ? c.a : c.b, other = k === c.a ? c.b : c.a, p = esc(srcName(k.source));
+  return item(title, `${_("{p} also shows these nights as not available", { p })} · ${clashSide(other)}<br>${_("If a guest booked there, it is a double booking. If it is only {p}'s copy of this calendar, set it aside.", { p })}`,
+    `${ibtn("x", _("Only a copy: set aside"), `unblock(${k.id})`)}${ibtn("user-check", _("A reservation: add the guest"), `bookingForm(${c.apartment_id},null,{block:{id:${k.id},from_date:'${k.from_date}',to_date:'${k.to_date}',source:'${srcClass(k.source)}'}})`)}${open}`);
+}
 
 /* ---------- booking requests from the Levanto page ---------- */
 function acceptRequest(id) { const e = requests().find(x => x.id === id); if (e) bookingForm(e.apartment_id, e); }
@@ -152,7 +179,7 @@ function docStatusReject(id) { modal(`<h3>${ic("x")}${_("Reject document")}</h3>
 
 /* ---------- STATS ---------- */
 function renderStats() {
-  const bks = ST().flatMap(a => a.bookings.map(b => ({ ...b, apt: a })));
+  const bks = ST().flatMap(a => a.bookings.filter(live).map(b => ({ ...b, apt: a })));
   const month = bks.filter(b => b.from_date.startsWith(period));
   const tax = month.reduce((s, b) => s + b.tax, 0), taxOpen = month.filter(b => !b.tax_paid).reduce((s, b) => s + b.tax, 0);
   const ltRev = LT().reduce((s, a) => s + a.rent + a.utilities, 0);
@@ -189,25 +216,26 @@ function renderST() {
   if (view.apt) return renderSTDetail(view.apt);
   head(_("Short-term"), plural(ST().length, "apartment"), `<button class="btn" onclick="aptForm('ST')">${ic("plus")}${_("Apartment")}</button>`);
   $("tab-st").innerHTML = `<div class="grid" style="gap:10px">` +
-    ST().map(a => { const up = a.bookings.filter(b => b.to_date >= today); const due = D.deadlines.filter(d => d.apt === a.name).length; return `<div class="card apt" tabindex="0" role="button" onclick="view.apt=${a.id};render()">
-      ${thumb(a)}<div class="body"><h3>${esc(a.name)}</h3><p>${esc(a.city)} · ${esc(a.address)}</p><div class="meta">${iw("clock", "", `${a.checkin} – ${a.checkout}`, _("Check-in · check-out"))}${a.ical_urls ? iw("calendar", "good", _("Calendar"), _("Calendar synced")) : ""}${a.comune_portal_id || a.istat_portal_id ? iw("portals", "good", _("Declarations"), _("Monthly declarations set up")) : ""}${a.listed ? (a.not_shown ? iw("eye", "warn", _("Levanto page"), _(NOT_SHOWN[a.not_shown])) : iw("eye", "good", _("Levanto page"), _("Shown on the public Levanto page"))) : ""}</div></div>
-      <div class="side-info">${due ? pill("warn", `${plural(due, "filing")} ${_("due")}`) : pill("good", _("Up to date"))}<span class="muted num small">${up.length} ${_("upcoming")} · ${plural(a.bookings.length, "booking")}</span></div></div>`; }).join("") + `</div>` + (ST().length ? "" : `<div class="empty">${ic("home")}<span>${_("No apartments yet")}</span></div>`);
+    ST().map(a => { const up = a.bookings.filter(b => live(b) && b.to_date >= today); const due = D.deadlines.filter(d => d.apt === a.name).length; return `<div class="card apt" tabindex="0" role="button" onclick="view.apt=${a.id};render()">
+      ${thumb(a)}<div class="body"><h3>${esc(a.name)}</h3><p>${esc(a.city)} · ${esc(a.address)}</p><div class="meta">${iw("clock", "", `${a.checkin} – ${a.checkout}`, _("Check-in · check-out"))}${a.ical_urls ? (a.feeds.some(f => f.at && !f.ok) ? iw("calendar", "bad", _("Calendar"), _("A portal's calendar could not be read")) : iw("calendar", "good", _("Calendar"), _("Calendar synced"))) : ""}${a.comune_portal_id || a.istat_portal_id ? iw("portals", "good", _("Declarations"), _("Monthly declarations set up")) : ""}${a.listed ? (a.not_shown ? iw("eye", "warn", _("Levanto page"), _(NOT_SHOWN[a.not_shown])) : iw("eye", "good", _("Levanto page"), _("Shown on the public Levanto page"))) : ""}</div></div>
+      <div class="side-info">${due ? pill("warn", `${plural(due, "filing")} ${_("due")}`) : pill("good", _("Up to date"))}<span class="muted num small">${up.length} ${_("upcoming")} · ${plural(a.bookings.filter(live).length, "booking")}</span></div></div>`; }).join("") + `</div>` + (ST().length ? "" : `<div class="empty">${ic("home")}<span>${_("No apartments yet")}</span></div>`);
 }
 function renderSTDetail(id) {
   const a = ST().find(x => x.id === id); if (!a) { view = {}; return render(); }
-  const month = a.bookings.filter(b => b.from_date.startsWith(period)), tax = month.reduce((s, b) => s + b.tax, 0);
-  const src = s => ({ airbnb: "Airbnb", booking: "Booking", vrbo: "VRBO", ical: "iCal" })[s] || "";
+  const month = a.bookings.filter(b => live(b) && b.from_date.startsWith(period)), tax = month.reduce((s, b) => s + b.tax, 0);
+  const src = srcName;
   head(`<button class="back" onclick="view={};render()">${ic("back", "sm")}${_("Short-term")}</button><br>${esc(a.name)}`, `${esc(a.city)} · ${esc(a.address)}`,
-    `<button class="btn" onclick="bookingForm(${a.id})">${ic("plus")}${_("Booking")}</button>${a.ical_urls ? ibtn("refresh", _("Sync the calendar now"), `api('/owner/apartments/${a.id}/ical-sync',{method:'POST'}).then(r=>{toast(_('Calendar')+': '+r.added+' / '+r.updated+(r.errors.length?' · '+r.errors.join('; '):''));reload()})`, "ghost") : ""}${ibtn("tax", _("Record a tourist-tax payment"), `taxPaidForm(${a.id},${tax.toFixed(2)})`, "ghost")}${ilink("download", `ISTAT CSV ${prevPeriod}`, `/api/owner/apartments/${a.id}/istat.csv?period=${prevPeriod}`, "ghost")}${ibtn("edit", _("Edit apartment"), `aptForm('ST',${a.id})`, "ghost")}${photoActions(a)}`, a.photo || IMG.st);
+    `<button class="btn" onclick="bookingForm(${a.id})">${ic("plus")}${_("Booking")}</button>${a.ical_urls ? ibtn("refresh", _("Read the portals' calendars now"), `syncCalendar(${a.id})`, "ghost") : ""}${ibtn("tax", _("Record a tourist-tax payment"), `taxPaidForm(${a.id},${tax.toFixed(2)})`, "ghost")}${ilink("download", `ISTAT CSV ${prevPeriod}`, `/api/owner/apartments/${a.id}/istat.csv?period=${prevPeriod}`, "ghost")}${ibtn("edit", _("Edit apartment"), `aptForm('ST',${a.id})`, "ghost")}${photoActions(a)}`, a.photo || IMG.st);
   $("tab-st").innerHTML = `<div class="kpis">
     ${kpi(_("Check-in · out"), `<span style="font-size:18px">${a.checkin} · ${a.checkout}</span>`, "", "", "clock")}
     ${kpi(_("Guests this month"), month.reduce((s, b) => s + b.pax, 0), plural(month.length, "arrival"), "", "users")}
     ${kpi(_("Tourist tax"), eur(tax), `${eur(a.rules.rate)}/${_("night")} · ${_("under {n} exempt", { n: a.rules.exempt_under_age })}${a.rules.max_nights ? ` · ${_("max {n} nights", { n: a.rules.max_nights })}` : ""}`, "", "tax")}
     <div class="kpi"><span class="l">${ic("portals")}${_("Declarations")}</span><div class="actions" style="gap:12px">${a.comune_portal_id ? pill("good", _("Comune")) : pill("", _("Comune"))} ${a.istat_portal_id ? pill("good", "ISTAT") : pill("", "ISTAT")}</div><span class="s">${a.auto_portal_filing ? _("drafted on the 3rd") : _("manual")}</span></div>
    </div>
-   <div class="section"><div class="sec-head"><h3>${ic("calendar")}${_("Bookings")}</h3><span class="muted small">${a.bookings.length} ${_("total")}</span></div>
+   ${calendarSection(a)}
+   <div class="section"><div class="sec-head"><h3>${ic("list")}${_("Bookings")}</h3><span class="muted small">${a.bookings.filter(live).length} ${_("total")}</span></div>
    <div class="tablewrap"><table><thead><tr><th>${_("Guest")}</th><th>${_("Dates")}</th><th class="r">Pax</th><th class="r">${_("Tax")}</th><th>IDs</th><th>${_("Police")}</th><th></th></tr></thead><tbody>` +
-    a.bookings.map(b => { const f = b.filings.find(x => x.kind === "alloggiati"); return `<tr><td>${esc(b.guest_name)}${b.source !== "manual" ? ` <span class="tag">${src(b.source)}</span>` : ""}<span class="sub">${esc(b.email || _("no e-mail"))}</span></td><td class="num">${b.from_date} → ${b.to_date}<span class="sub">${plural(b.nights, "night")}</span></td><td class="r num">${b.pax}</td><td class="r num">${eur(b.tax)}<br>${b.tax_paid ? pill("good", _("Paid")) : pill("warn", _("Open"))}</td><td>${b.guests >= b.pax ? pill("good", _("In")) : pill("warn", `${b.guests}/${b.pax}`)}${b.id_verified ? " " + pill("good", _("Verified")) : ""}</td><td>${b.status === "filed" ? pill("good", _("Filed")) : f ? statusPill(f.status) : b.readiness.length ? pill("", _("Not ready")) : pill("warn", _("Ready"))}</td><td class="actions">${ibtn("eye", _("Open booking"), `bookingDetail(${b.id})`)}</td></tr>`; }).join("") +
+    a.bookings.map(b => { const f = b.filings.find(x => x.kind === "alloggiati"); return `<tr${live(b) ? "" : ' class="off"'}><td>${esc(b.guest_name)}${b.source && b.source !== "manual" ? ` <span class="tag">${src(b.source)}</span>` : ""}<span class="sub">${esc(b.email || _("no e-mail"))}</span></td><td class="num">${b.from_date} → ${b.to_date}<span class="sub">${plural(b.nights, "night")}</span></td><td class="r num">${b.pax}</td><td class="r num">${live(b) ? `${eur(b.tax)}<br>${b.tax_paid ? pill("good", _("Paid")) : pill("warn", _("Open"))}` : "–"}</td><td>${!live(b) ? "" : b.guests >= b.pax ? pill("good", _("In")) : pill("warn", `${b.guests}/${b.pax}`)}${b.id_verified ? " " + pill("good", _("Verified")) : ""}</td><td>${!live(b) ? pill("", _("Cancelled")) : b.status === "filed" ? pill("good", _("Filed")) : f ? statusPill(f.status) : b.readiness.length ? pill("", _("Not ready")) : pill("warn", _("Ready"))}</td><td class="actions">${ibtn("eye", _("Open booking"), `bookingDetail(${b.id})`)}</td></tr>`; }).join("") +
     `</tbody></table></div></div>
    <div class="section"><div class="sec-head"><h3>${ic("receipt")}${_("Tax payments")}</h3></div>
    ${a.taxPaid.length ? `<div class="tablewrap"><table><thead><tr><th>${_("Period")}</th><th class="r">${_("Amount")}</th><th>${_("Paid")}</th><th>${_("Reference")}</th><th></th></tr></thead><tbody>${a.taxPaid.map(t => `<tr><td>${t.period}</td><td class="r num">${eur(t.amount)}</td><td class="muted">${t.paid_at.slice(0, 10)}</td><td class="muted">${esc(t.reference || "")}</td><td class="actions">${t.has_receipt ? ilink("receipt", _("Open the receipt"), `/api/owner/tax-payments/${t.id}/receipt`) : ""}</td></tr>`).join("")}</tbody></table></div>` : `<div class="empty">${ic("info")}<span>${_("None recorded")}</span></div>`}</div>`;
@@ -253,7 +281,7 @@ function aptForm(type, id) {
    ${lt ? `<div class="row"><label style="flex:1">${_("Rent")} €<input id="fRent" type="number" value="${a.rent ?? 0}"></label><label style="flex:1">${_("Utilities")} €<input id="fUtil" type="number" value="${a.utilities ?? 0}"></label><label style="flex:1">${_("Deposit")} €<input id="fDep" type="number" value="${a.deposit ?? 0}"></label><label style="flex:1">${lab(_("Due day"), _("Day of the month the rent is due"))}<input id="fDue" type="number" min="1" max="28" value="${a.due_day ?? 1}"></label></div>`
      : `<div class="row"><label style="flex:1">${_("Check-in")}<input id="fIn" value="${esc(id ? a.checkin || "" : "15:00")}"></label><label style="flex:1">${_("Check-out")}<input id="fOut" value="${esc(id ? a.checkout || "" : "10:00")}"></label></div>
    <label>${lab(_("Access notes"), _("Shown to the guest after the ID check — door code, keys, Wi-Fi"))}<textarea id="fAcc" style="min-height:70px">${esc(a.access_notes || "")}</textarea></label>
-   <label>${lab(_("Calendar URLs"), _("iCal export links from Airbnb / Booking.com, one per line — bookings are imported hourly"))}<textarea id="fIcal" style="min-height:60px" placeholder="https://www.airbnb.com/calendar/ical/…">${esc(a.ical_urls || "")}</textarea></label>
+   <label>${lab(_("Calendar URLs"), _("The portals' own export addresses (Airbnb, Booking.com, Vrbo, Holidu), one per line: their bookings are read every 15 minutes. The other direction, the address the portals import, is on the apartment's page under Calendar"))}<textarea id="fIcal" style="min-height:60px" placeholder="https://www.airbnb.com/calendar/ical/…">${esc(a.ical_urls || "")}</textarea></label>
    <h4>${ic("tax")}${_("Tourist tax")}</h4>
    <div class="row"><label style="flex:1">€ ${_("per night")}<input id="tRate" type="number" step="0.1" value="${rules.rate}"></label><label style="flex:1">${_("Exempt under")}<input id="tAge" type="number" value="${rules.exempt_under_age}"></label><label style="flex:1">${lab(_("Max nights"), _("Nights taxed per stay — 0 = all"))}<input id="tMax" type="number" value="${rules.max_nights}"></label></div>
    <div class="row"><label style="flex:1">${lab(_("High season from"), _("MM-DD, leave empty for a single rate"))}<input id="tSF" value="${esc(rules.seasons[0]?.from || "")}" placeholder="06-01"></label><label style="flex:1">${_("to")}<input id="tST" value="${esc(rules.seasons[0]?.to || "")}" placeholder="09-30"></label><label style="flex:1">${_("Season rate")} €<input id="tSR" type="number" step="0.1" value="${rules.seasons[0]?.rate ?? ""}"></label></div>
@@ -300,17 +328,23 @@ function aptForm(type, id) {
     m.querySelector("#fDel") && (m.querySelector("#fDel").onclick = async () => { const b = m.querySelector("#fDel"); if (!b.dataset.sure) { b.dataset.sure = "1"; b.innerHTML = `${ic("trash")}${_("Really delete?")}`; return; } await api(`/owner/apartments/${id}`, { method: "DELETE" }); m.remove(); view = {}; reload(); });
   });
 }
-/** New booking; `pre` is a booking request from the Levanto page that the host accepts (it is marked as answered). */
-function bookingForm(aptId, pre) {
-  const d = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
-  modal(`<h3>${ic("calendar")}${_("New booking")}</h3>${pre ? `<p class="hint">${ic("inbox")}${_("From the booking request of {name}", { name: esc(pre.name) })}</p>` : ""}<label>${_("Guest")}<input id="bName" value="${esc(pre?.name || "")}"></label><label>${_("E-mail")}<input id="bMail" type="email" value="${esc(pre?.email || "")}"></label>
+/**
+ * New booking; `pre` is a booking request from the Levanto page that the host accepts (it is marked as answered).
+ * `opt.block`: a range that a portal's calendar shows as closed and that is a reservation: the booking takes its place.
+ * `opt.from`: the day of the calendar the form was opened from.
+ */
+function bookingForm(aptId, pre, opt = {}) {
+  const d = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10), blk = opt.block || null;
+  if (blk) pre = { ...(pre || {}), from_date: blk.from_date, to_date: blk.to_date }; else if (opt.from) pre = { from_date: opt.from, to_date: addDay(opt.from, 3) };
+  closeModals();
+  modal(`<h3>${ic("calendar")}${_("New booking")}</h3>${pre?.name && pre.id ? `<p class="hint">${ic("inbox")}${_("From the booking request of {name}", { name: esc(pre.name) })}</p>` : ""}${blk ? `<p class="hint">${ic("info")}${_("{p} shows these nights as not available. The booking takes the place of that entry and keeps following {p}'s calendar.", { p: esc(srcName(blk.source)) })}</p>` : ""}<label>${_("Guest")}<input id="bName" value="${esc(pre?.name || "")}"></label><label>${_("E-mail")}<input id="bMail" type="email" value="${esc(pre?.email || "")}"></label>
    <div class="row"><label style="flex:1">${_("From")}<input id="bFrom" type="date" value="${esc(pre?.from_date || d(1))}"></label><label style="flex:1">${_("To")}<input id="bTo" type="date" value="${esc(pre?.to_date || d(4))}"></label><label style="flex:1">${_("Guests")}<input id="bPax" type="number" min="1" value="${+pre?.pax || 2}"></label></div>
    <label class="check"><input type="checkbox" id="bSend" checked><span>${_("E-mail the check-in link")}</span></label>
    <p class="err" id="bErr"></p><button class="btn" id="bGo">${ic("check")}${_("Create")}</button><p class="mono" id="bLink"></p>`, m => {
     m.querySelector("#bGo").onclick = async () => {
       const go = m.querySelector("#bGo"); if (go.disabled) return; go.disabled = true; m.querySelector("#bErr").textContent = ""; // a double click must not create two bookings
-      try { const r = await api(`/owner/apartments/${aptId}/bookings`, { method: "POST", body: { guest_name: m.querySelector("#bName").value, email: m.querySelector("#bMail").value, from_date: m.querySelector("#bFrom").value, to_date: m.querySelector("#bTo").value, pax: m.querySelector("#bPax").value, send_link: m.querySelector("#bSend").checked, ...(pre ? { enquiry_id: pre.id, lang: pre.lang } : {}) } });
-        m.querySelector("#bLink").innerHTML = `${ic("link")} <a href="${r.link}" target="_blank">${r.link}</a>`; go.innerHTML = `${ic("check")}${_("Created")}`; if (r.mail_failed) m.querySelector("#bErr").textContent = _("The booking was created, but the e-mail with the check-in link could not be sent. Copy the link below or send it again from the booking."); reload(); } catch (e) { m.querySelector("#bErr").textContent = _(e.message); go.disabled = false; if (pre) reload(); }
+      try { const r = await api(`/owner/apartments/${aptId}/bookings`, { method: "POST", body: { guest_name: m.querySelector("#bName").value, email: m.querySelector("#bMail").value, from_date: m.querySelector("#bFrom").value, to_date: m.querySelector("#bTo").value, pax: m.querySelector("#bPax").value, send_link: m.querySelector("#bSend").checked, ...(pre?.id ? { enquiry_id: pre.id, lang: pre.lang } : {}), ...(blk ? { block_id: blk.id } : {}) } });
+        m.querySelector("#bLink").innerHTML = `${ic("link")} <a href="${r.link}" target="_blank">${r.link}</a>`; go.innerHTML = `${ic("check")}${_("Created")}`; if (r.mail_failed) m.querySelector("#bErr").textContent = _("The booking was created, but the e-mail with the check-in link could not be sent. Copy the link below or send it again from the booking."); reload(); } catch (e) { m.querySelector("#bErr").textContent = _(e.message); go.disabled = false; if (pre?.id || blk) reload(); }
     };
   });
 }
@@ -319,6 +353,7 @@ async function bookingDetail(id) {
   const copy = `<button class="btn ib ghost sm" type="button" data-tip="${_("Copy link")}" onclick="navigator.clipboard.writeText('${link}').then(()=>toast(_('Copied')))">${ic("copy")}</button>`;
   const codeRow = (g, field, tipo, label) => `<tr><td>${label}</td><td>${g.resolved[field] ? `<span class="mono">${esc(g.resolved[field])}</span> <span class="muted">${esc(g.labels?.[field] || "")}</span>` : `<span class="err">${_("missing")}</span>`}</td><td class="actions">${ibtn("search", _("Pick the code from the official table"), `fixCode(${g.id},'${field}','${tipo}')`)}</td></tr>`;
   modal(`<h3>${ic("users")}${esc(b.guest_name)} <span class="muted" style="font-weight:500">· ${esc(b.apt_name)}</span></h3>
+   ${b.status === "cancelled" ? `<div class="notice"><p><b>${_("Cancelled")}.</b> ${b.cancelled_by === "feed" ? _("{p}'s calendar no longer lists this booking. If {p} lists it again, it comes back by itself.", { p: esc(srcName(b.source)) }) : ""}</p><div class="actions"><button class="btn ghost sm" id="restore">${ic("refresh")}${_("Restore the booking")}</button></div></div>` : ""}
    <div class="kv"><span>${ic("calendar")}${_("Dates")}</span><span class="num">${b.from_date} → ${b.to_date}</span>
     <span>${ic("link")}${_("Check-in link")}</span><span class="mono"><a href="${link}" target="_blank">${link}</a> ${copy}</span>
     <span>${ic("mail")}${_("E-mail")}</span><span>${b.email ? esc(b.email) : `<span class="muted">${_("none")}</span>`} <button class="btn ib ghost sm" type="button" id="sendLink" data-tip="${_("Send the check-in link by e-mail")}">${ic("send")}</button></span>
@@ -339,6 +374,7 @@ async function bookingDetail(id) {
     m.querySelector("#sendLink").onclick = () => { const e = m.querySelector("#sendLink"); const inp = document.createElement("input"); inp.placeholder = _("guest e-mail · Enter sends"); inp.value = b.email || ""; inp.style.width = "240px"; e.replaceWith(inp); inp.focus(); inp.onkeydown = async ev => { if (ev.key === "Enter") { await api(`/owner/bookings/${id}/send-link`, { method: "POST", body: { email: inp.value } }); toast(_("Link sent")); m.remove(); reload(); } }; };
     m.querySelector("#file").onclick = async () => { try { const r = await api(`/owner/bookings/${id}/file/alloggiati`, { method: "POST", body: {} }); m.remove(); reload(); toast(`${_("Filing")}: ${r.status}${r.error ? " – " + r.error : ""}`); } catch (e) { m.querySelector("#fErr").textContent = e.message; } };
     m.querySelector("#del").onclick = async () => { await api(`/owner/bookings/${id}`, { method: "DELETE" }); m.remove(); reload(); };
+    m.querySelector("#restore") && (m.querySelector("#restore").onclick = async () => { await api(`/owner/bookings/${id}`, { method: "PUT", body: { status: "confirmed" } }); m.remove(); toast(_("Booking restored")); reload(); });
   });
 }
 async function verify(id, method) { await api(`/owner/bookings/${id}/verify`, { method: "POST", body: { method } }); document.querySelector(".modal")?.remove(); toast(_("Identity verified")); reload(); bookingDetail(id); }
@@ -367,6 +403,107 @@ function taxPaidForm(aptId, suggested) {
       } catch (e) { m.querySelector("#tErr").textContent = e.message; }
     };
   });
+}
+
+/* ---------- calendar: month view, blocked dates, the address the portals import ---------- */
+const addDay = (s, n) => new Date(Date.parse(s + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10);
+const shiftMonth = (ym, n) => { const [y, m] = ym.split("-").map(Number); return new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7); };
+const monthName = ym => new Date(ym + "-15T12:00:00").toLocaleDateString(LOCALE(), { month: "long", year: "numeric" });
+const nightsOf = e => Math.round((Date.parse(e.to) - Date.parse(e.from)) / 864e5);
+/** Everything that takes nights in an apartment's calendar: bookings that are not cancelled and the blocks that count. */
+const calEntries = a => [
+  ...a.bookings.filter(live).map(b => ({ kind: "booking", id: b.id, from: b.from_date, to: b.to_date, source: b.source || "manual", label: b.guest_name })),
+  ...(a.blocks || []).filter(k => k.state === "active").map(k => ({ kind: "block", id: k.id, from: k.from_date, to: k.to_date, source: k.source, label: k.note || "" })),
+].filter(e => e.to > e.from).sort((x, y) => (x.from < y.from ? -1 : x.from > y.from ? 1 : 0));
+const entryName = e => (e.kind === "booking" ? e.label : e.source === "manual" ? _("Blocked") : _("Closed on {p}", { p: srcName(e.source) }));
+/**
+ * One month as a grid of weeks, Monday first. A bar marks the nights an entry takes: it starts on the day of arrival
+ * and ends before the day of departure, which is free for the next arrival. Bookings are coloured by where they came
+ * from, blocks are hatched; every bar also says in words what it is (on a phone: in the day's dialog), and two
+ * entries on one night give the day a red frame.
+ */
+function monthGrid(a, ym) {
+  const first = ym + "-01", end = shiftMonth(ym, 1) + "-01", dow = s => (new Date(s + "T00:00:00Z").getUTCDay() + 6) % 7;
+  const start = addDay(first, -dow(first));
+  let stop = end; while (dow(stop)) stop = addDay(stop, 1);
+  const entries = calEntries(a).filter(e => e.to > start && e.from < stop), lanes = [];
+  for (const e of entries) { let l = lanes.findIndex(t => t <= e.from); if (l < 0) l = lanes.length; lanes[l] = e.to; e.lane = l; }
+  const rows = Math.max(1, Math.min(3, lanes.length));
+  const wd = Array.from({ length: 7 }, (_x, i) => new Date(Date.UTC(2024, 0, 1 + i)).toLocaleDateString(LOCALE(), { weekday: "short", timeZone: "UTC" }));
+  let h = `<div class="cal" role="group" aria-label="${esc(monthName(ym))}">${wd.map(w => `<span class="wd" aria-hidden="true">${esc(w)}</span>`).join("")}`;
+  for (let d = start; d < stop; d = addDay(d, 1)) {
+    const on = entries.filter(e => e.from <= d && d < e.to);
+    const bars = Array.from({ length: rows }, (_x, l) => {
+      const e = on.find(x => x.lane === l); if (!e) return `<i class="bar"></i>`;
+      const named = e.from === d || d === start || dow(d) === 0;
+      return `<i class="bar ${e.kind === "block" ? "blk" : "s-" + srcClass(e.source)}${e.from === d ? " a" : ""}${addDay(d, 1) === e.to ? " z" : ""}">${named ? `<span>${esc(entryName(e))}</span>` : ""}</i>`;
+    }).join("");
+    const clash = on.length > 1 && on.some(e => e.kind === "booking");
+    h += `<button type="button" class="day${d < first || d >= end ? " out" : ""}${d < today ? " past" : ""}${d === today ? " now" : ""}${clash ? " clash" : ""}" onclick="calDay(${a.id},'${d}')" aria-label="${esc(longDate(d))}: ${esc(on.length ? on.map(entryName).join(", ") : _("free"))}"><b>${+d.slice(8)}</b>${bars}</button>`;
+  }
+  return h + `</div>`;
+}
+function calendarSection(a) {
+  const ym = /^\d{4}-\d{2}$/.test(view.month || "") ? view.month : today.slice(0, 7);
+  const used = [...new Set(calEntries(a).filter(e => e.kind === "booking").map(e => srcClass(e.source)))];
+  const legend = [...Object.keys(SRC()).filter(k => used.includes(k)).map(k => `<span class="iw"><i class="sw s-${k}"></i>${esc(srcName(k))}</span>`), `<span class="iw"><i class="sw blk"></i>${_("Blocked")}</span>`].join("");
+  const where = [["Airbnb", "Availability › Connect to another website"], ["Booking.com", "Rates & Availability › Sync calendars"], ["Vrbo", "Calendar › Import"], ["Holidu", "iCal & Synchronization"]];
+  const when = f => new Date(f.at).toLocaleString(LOCALE(), { dateStyle: "short", timeStyle: "short" });
+  const feeds = a.feeds.map(f => item(`${esc(srcName(f.source))} <span class="muted">· ${esc(f.host)}</span>`,
+    !f.at ? _("Not read yet") : f.ok ? `${_("Read {t}", { t: when(f) })} · ${plural(f.bookings, "booking")}${f.closed ? ` · ${_("closed ranges: {n}", { n: f.closed })}` : ""}` : `<span class="err">${_("Could not be read {t}", { t: when(f) })}: ${esc(f.error || "")}</span>`,
+    !f.at ? pill("", _("Waiting")) : f.ok ? pill("good", _("In sync")) : pill("bad", _("Error")))).join("");
+  return `<div class="section"><div class="sec-head"><h3>${ic("calendar")}${_("Calendar")}${tip(_("Every night that is taken, whichever portal the booking came from. A bar starts on the day of arrival and ends before the day of departure. Click a day to block dates, add a booking or open an entry."))}</h3>
+     <span class="actions"><button class="btn ib ghost sm" type="button" data-tip="${_("Previous month")}" aria-label="${_("Previous month")}" onclick="view.month='${shiftMonth(ym, -1)}';render()">${ic("back")}</button><b class="cal-month" aria-live="polite">${esc(monthName(ym))}</b><button class="btn ib ghost sm" type="button" data-tip="${_("Next month")}" aria-label="${_("Next month")}" onclick="view.month='${shiftMonth(ym, 1)}';render()">${ic("next")}</button><button class="btn ghost sm" type="button" onclick="blockForm(${a.id})">${ic("lock")}${_("Block dates")}</button></span></div>
+    ${monthGrid(a, ym)}<div class="legend cal-legend">${legend}</div></div>
+   <div class="section"><div class="sec-head"><h3>${ic("link")}${_("Calendar address for the portals")}${tip(_("The portals import this address and close the nights that are taken here. It shows dates only: “Reserved” or “Not available”, never a name. Anyone who has the address can read those dates, so pass it to the portals only."))}</h3></div>
+    <div class="feed"><input class="mono" id="feedUrl" readonly value="${esc(a.feed_url)}" aria-label="${_("Calendar address for the portals")}" onfocus="this.select()"><button class="btn ghost sm" type="button" onclick="navigator.clipboard.writeText(document.getElementById('feedUrl').value).then(()=>toast(_('Copied')))">${ic("copy")}${_("Copy")}</button><button class="btn ghost sm danger" type="button" data-tip="${_("Gives the calendar a new address. The old one stops working at once: every portal needs the new address")}" onclick="replaceFeed(${a.id},this)">${ic("refresh")}${_("Replace address")}</button></div>
+    <p class="hint" style="padding-top:10px">${ic("info")}${_("Paste it into each portal as a calendar to import:")}</p>
+    <div class="kv where">${where.map(([p, w]) => `<span>${p}</span><span>${w}</span>`).join("")}</div>
+    <p class="hint" style="padding-top:10px">${ic("clock")}${_("Portals re-read the address every one to several hours. Until then a night booked on one portal is still open on the others.")}</p>
+    <div class="sec-head" style="margin-top:18px"><h3>${ic("download")}${_("Calendars read from the portals")}${tip(_("The portals' own export addresses, entered under Edit apartment → Calendar URLs. They are read every 15 minutes: new bookings arrive, moved ones move, and one that a portal no longer lists is cancelled after a second reading, unless guests are already registered."))}</h3>${a.ical_urls ? `<button class="back" onclick="syncCalendar(${a.id})">${ic("refresh", "sm")}${_("Read now")}</button>` : ""}</div>
+    ${feeds || `<div class="empty">${ic("info")}<span>${_("None yet. Without them, bookings made on the portals do not reach this calendar: add each portal's export address under Edit apartment → Calendar URLs.")}</span></div>`}</div>`;
+}
+/** A day of the calendar: what takes that night, and what can be done from there. */
+function calDay(aptId, d) {
+  const a = ST().find(x => x.id === aptId); if (!a) return;
+  const on = calEntries(a).filter(e => e.from <= d && d < e.to);
+  const rows = on.map(e => item(e.kind === "booking" ? `${esc(e.label)} <span class="tag">${esc(srcName(e.source))}</span>` : esc(entryName(e)),
+    `<span class="num">${e.from} → ${e.to}</span> · ${plural(nightsOf(e), "night")}${e.kind === "block" && e.label ? " · " + esc(e.label) : ""}`,
+    e.kind === "booking" ? ibtn("eye", _("Open booking"), `closeModals();bookingDetail(${e.id})`)
+      : e.source === "manual" ? ibtn("unlock", _("Unblock"), `unblock(${e.id})`)
+      : `${ibtn("user-check", _("A reservation: add the guest"), `bookingForm(${aptId},null,{block:{id:${e.id},from_date:'${e.from}',to_date:'${e.to}',source:'${srcClass(e.source)}'}})`)}${ibtn("unlock", _("Does not count: open these nights"), `unblock(${e.id})`)}`)).join("");
+  modal(`<h3>${ic("calendar")}${esc(longDate(d))}</h3>${rows || `<p class="hint">${ic("check-c")}${_("No entry: this night is free")}</p>`}
+   ${d < today ? "" : `<div class="actions"><button class="btn ghost" type="button" onclick="blockForm(${aptId},'${d}')">${ic("lock")}${_("Block dates")}</button><button class="btn ghost" type="button" onclick="bookingForm(${aptId},null,{from:'${d}'})">${ic("plus")}${_("Booking")}</button></div>`}`);
+}
+function blockForm(aptId, from) {
+  const f = from && from >= today ? from : today;
+  closeModals();
+  modal(`<h3>${ic("lock")}${_("Block dates")}</h3><p class="hint">${ic("info")}${_("Closed for guests on every portal that imports this calendar: own use, repairs, a break.")}</p>
+   <div class="row"><label style="flex:1">${_("From")}<input id="kFrom" type="date" value="${f}"></label><label style="flex:1">${lab(_("Free again on"), _("The first day a guest can arrive again"))}<input id="kTo" type="date" value="${addDay(f, 1)}" min="${addDay(f, 1)}"></label></div>
+   <label>${lab(_("Note"), _("For you only: it is never sent to a portal"))}<input id="kNote" maxlength="200"></label>
+   <p class="err" id="kErr"></p><button class="btn" id="kGo">${ic("check")}${_("Block")}</button>`, m => {
+    const v = s => m.querySelector(s).value;
+    m.querySelector("#kFrom").onchange = () => { if (!v("#kFrom")) return; const min = addDay(v("#kFrom"), 1); m.querySelector("#kTo").min = min; if (v("#kTo") < min) m.querySelector("#kTo").value = min; };
+    m.querySelector("#kGo").onclick = async () => {
+      try { await api(`/owner/apartments/${aptId}/blocks`, { method: "POST", body: { from_date: v("#kFrom"), to_date: v("#kTo"), note: v("#kNote") } }); m.remove(); toast(_("Dates blocked")); view.month = v("#kFrom").slice(0, 7); reload(); }
+      catch (e) { m.querySelector("#kErr").textContent = _(e.message, e.data?.vars); }
+    };
+  });
+}
+async function unblock(id) { try { await api(`/owner/blocks/${id}`, { method: "DELETE" }); toast(_("Nights open again")); } catch (e) { toast(_(e.message)); } closeModals(); reload(); }
+/** A new address for the feed. Asked twice: every portal that imports the old one stops getting the calendar. */
+async function replaceFeed(aptId, btn) {
+  if (!btn.dataset.sure) { btn.dataset.sure = "1"; btn.innerHTML = `${ic("refresh")}${_("Really replace? The portals need the new address")}`; return; }
+  try { await api(`/owner/apartments/${aptId}/feed-token`, { method: "POST" }); toast(_("New address. Give it to every portal")); } catch (e) { toast(_(e.message)); }
+  reload();
+}
+async function syncCalendar(aptId) {
+  toast(_("Reading the portals' calendars…"));
+  try {
+    const r = await api(`/owner/apartments/${aptId}/ical-sync`, { method: "POST" });
+    toast(`${_("Calendar")}: ${_("{a} new, {u} changed, {c} cancelled", { a: r.added, u: r.updated, c: r.cancelled })}${r.missing ? ` · ${_("{n} no longer listed: cancelled if the next reading confirms it", { n: r.missing })}` : ""}${r.errors.length ? " · " + r.errors.join("; ") : ""}`);
+  } catch (e) { toast(_(e.message)); }
+  reload();
 }
 
 /* ---------- LONG-TERM ---------- */

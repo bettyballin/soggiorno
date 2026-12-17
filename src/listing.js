@@ -180,10 +180,11 @@ export const MAX_NIGHTS = 90, MAX_AHEAD_DAYS = 730;
 
 /**
  * Check a booking request from the start page. `apt` is the listed apartment row, `today` the current date (YYYY-MM-DD)
- * in the town's time zone. Returns { ok: true, value } with cleaned fields, or { ok: false, error } where error names
- * the field: name | email | dates | past | order | too_short | too_long | pax | consent.
+ * in the town's time zone, `taken` the nights that are no longer free, as ranges [[from, to], …] (takenRanges() in
+ * src/calendar.js: bookings and blocked dates). Returns { ok: true, value } with cleaned fields, or { ok: false, error }
+ * where error names the field: name | email | dates | past | order | too_short | too_long | taken | pax | consent.
  */
-export function validateEnquiry(b, apt, today) {
+export function validateEnquiry(b, apt, today, taken = []) {
   const fail = error => ({ ok: false, error });
   b = b && typeof b === "object" ? b : {};
   const v = {
@@ -202,6 +203,8 @@ export function validateEnquiry(b, apt, today) {
   if (listing.min_nights && v.to_date < addDays(v.from_date, listing.min_nights)) return fail("too_short");
   if (v.to_date > addDays(v.from_date, most)) return fail("too_long");
   if (v.from_date > addDays(today, MAX_AHEAD_DAYS)) return fail("dates");
+  // a night that is booked or blocked: the departure day of one stay is free for the next arrival
+  if (taken.some(([f, t]) => f < v.to_date && v.from_date < t)) return fail("taken");
   const sleeps = listing.sleeps || 16;
   if (v.pax == null || v.pax > sleeps) return fail("pax");
   if (b.consent !== true) return fail("consent");

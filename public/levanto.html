@@ -346,6 +346,10 @@
           <label><span data-i18n="rq_from">Arrival</span><input type="date" id="rqFrom" name="from_date" required></label>
           <label><span data-i18n="rq_to">Departure</span><input type="date" id="rqTo" name="to_date" required></label>
         </div>
+        <div class="taken" id="rqTaken" hidden>
+          <p><b data-i18n="rq_taken">Not available</b> <span data-i18n="rq_taken_note">You can arrive on the day a period ends.</span></p>
+          <ul id="rqTakenList"></ul>
+        </div>
         <label><span data-i18n="rq_pax">Guests</span><select id="rqPax" name="pax"></select></label>
         <p class="stay" id="rqStay" hidden></p>
         <label><span data-i18n="rq_name">Your name</span><input type="text" id="rqName" name="name" autocomplete="name" maxlength="100" required></label>
