@@ -650,18 +650,18 @@
    * position a little behind it, so that it glides; the train runs along the line, and a pin falls where it stops.
    * With reduced motion, in a very low window and on paper the still form stays.
    * Positions (data-x … on the stops) are pixels of the picture; the drawing over it has the same size (its viewBox).
+   * The picture's file is the browser's choice (the sources in the page): here only the small one of the still form is ruled out.
    */
   function coast() {
-    const root = $("coast"), stage = $("jStage"), view = $("jView"), layer = $("jMap"), img = $("jImg"), rail = $("jRail");
+    const root = $("coast"), stage = $("jStage"), view = $("jView"), layer = $("jMap"), small = $("jStill"), rail = $("jRail");
     const done = $("jDone"), edge = $("jCase"), train = $("jTrain"), pinsBox = $("jPins"), dotsBox = $("jDots"), hint = $("jHint");
-    const items = root ? [...root.querySelectorAll("#lineTrain li")] : [], head = document.querySelector(".top");
-    if (items.length < 2 || !done.getTotalLength || !window.requestAnimationFrame || !(window.CSS && CSS.supports("position", "sticky"))) return;
+    const items = root ? [...root.querySelectorAll("#lineTrain li")] : [], head = document.querySelector(".top"), card = root && root.querySelector(".jcard");
+    // (the stage is measured in svh, the window's height with the browser's bars showing: without that unit the still form stays)
+    if (items.length < 2 || !done.getTotalLength || !window.requestAnimationFrame || !(window.CSS && CSS.supports("position", "sticky") && CSS.supports("height", "1svh"))) return;
     const MW = rail.viewBox.baseVal.width, MH = rail.viewBox.baseVal.height, LEN = done.getTotalLength();
     const stops = items.map(li => ({ li, x: +li.dataset.x, y: +li.dataset.y, sx: +li.dataset.sx, sy: +li.dataset.sy, t: +li.dataset.t }));
     const N = stops.length, stations = [...$("jStations").children];
-    // the picture comes in three sizes: the small one for the still form, the others for the stage (the largest for a wide, fine screen)
-    const pics = Object.fromEntries((img.getAttribute("srcset") || "").split(",").map(c => c.trim().split(/\s+/)).filter(c => c[1]).map(([url, wide]) => [parseInt(wide, 10), url]));
-    const still = { box: rail.getAttribute("viewBox"), sizes: img.getAttribute("sizes"), set: img.getAttribute("srcset"), train: train.getAttribute("transform"), dots: stations.map(g => g.getAttribute("transform")) };
+    const still = { box: rail.getAttribute("viewBox"), media: small ? small.media : "", train: train.getAttribute("transform"), dots: stations.map(g => g.getAttribute("transform")) };
     for (const s of stops) { // a pin on the map and a dot on the card's small line
       s.pin = document.createElement("div"); s.pin.className = "pin";
       s.pin.innerHTML = `<span class="pin-s"></span><span class="pin-b"><span class="pin-h"></span></span><span class="pin-l">${esc(s.li.querySelector("b").textContent)}</span>`;
@@ -669,21 +669,43 @@
       s.dot = document.createElement("i"); dotsBox.append(s.dot);
     }
     const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), mix = (a, b, f) => a + (b - a) * f;
-    const small = window.matchMedia("(max-width:760px)"); // where the style sheet lays the card across the bottom
+    const narrow = window.matchMedia("(max-width:760px)"); // where the style sheet lays the card across the bottom
+    const under = () => (head ? head.offsetHeight : 0);    // the header stays at the top of the window
     const ease = f => { const u = clamp((f - 0.1) / 0.8, 0, 1); return u * u * (3 - 2 * u); }; // a step rests a little at both ends
-    let live = false, paper = false, w = 0, h = 0, pinned = 0, keys = [], want = 0, cur = 0, shown = {}, frame = 0, then = 0;
+    let live = false, paper = false, begun = false, kept = 0, w = 0, h = 0, pinned = 0, keys = [], want = 0, cur = 0, shown = {}, frame = 0, then = 0;
+    let box = { t: 0, r: 0 }; // the card on the stage: its upper edge, and how far it reaches to the right
 
     /** The views to travel between, for this size of stage: the whole line, each stop from close by, the whole line. */
     function measure() {
       w = view.clientWidth; h = view.clientHeight; pinned = parseFloat(getComputedStyle(stage).top) || 0;
-      const cover = Math.max(w / MW, h / MH), wide = !small.matches;
+      const cover = Math.max(w / MW, h / MH), wide = !narrow.matches;
       const held = v => { const s = Math.max(v.s, cover); return { s, x: clamp(v.x, w / 2 / s, MW - w / 2 / s), y: clamp(v.y, h / 2 / s, MH - h / 2 / s) }; }; // never past the picture's edge
-      const xs = stops.map(s => s.x), ys = stops.map(s => s.y), top = Math.min(...ys), low = Math.max(...ys);
-      const far = Math.max(cover, Math.min(w / (xs[N - 1] - xs[0] + 560), h / (low - top + 460)));
-      const lastX = w / far >= xs[N - 1] - xs[0] + 300 ? xs[N - 1] : xs[N - 2]; // an upright screen is too narrow for the last stop: the villages and Levanto, then
-      const whole = held({ s: far, x: (xs[0] + lastX) / 2, y: (top + low) / 2 + 60 });
+      const xs = stops.map(s => s.x), ys = stops.map(s => s.y), top = Math.min(...ys), low = Math.max(...ys), span = xs[N - 1] - xs[0];
+      // the card lies across the bottom of a narrow screen (the stops stay above it) and in the lower left corner of a wide one
+      box = { t: card.offsetTop, r: wide ? card.offsetLeft + card.offsetWidth : w };
+      for (const s of stops) s.tag = s.pin.lastChild.offsetWidth;
+      const room = wide ? h : box.t - 14, lift = wide ? 0 : (h - room) / (MH - low); // (lift: so close that the picture still reaches under the card)
+      let far = Math.max(cover, Math.min(w / (span + 560), room / (low - top + 460))), x, y;
+      const lastX = w / far >= span + 300 ? xs[N - 1] : xs[N - 2]; // an upright screen is too narrow for the last stop: the villages and Levanto, then
+      if (lift > far && w - (lastX - xs[0]) * lift >= 64) far = lift;
+      for (;;) {
+        x = (xs[0] + lastX) / 2;
+        y = Math.min(wide ? (top + low) / 2 + 60 : low - (room - h / 2) / far, top + (h / 2 - 72) / far); // (the top stop keeps room for its pin and name)
+        if (!wide) break;
+        // no pin under the card: the view moves left as far as the last stop allows, and further away if that is not enough
+        const px = s => w / 2 + (s.x - x) * far, slack = Math.max(0, w - 40 - px(stops[N - 1]));
+        const need = Math.max(0, ...stops.filter(s => h / 2 + (s.y - y) * far > box.t - 8).map(s => box.r + 20 - px(s)));
+        x -= Math.min(need, slack) / far;
+        if (need <= slack || far === cover) break;
+        far = Math.max(cover, far * 0.97);
+      }
+      const whole = held({ s: far, x, y }), start = held({ s: far, x: Math.min(x, xs[0] + (w / 2 - 32) / far), y }); // (at the start the first stop keeps room for its pin)
       const near = Math.max(cover * 1.2, clamp(w / 1300, 0.62, 1.15)), ax = wide ? 0.6 : 0.5, ay = wide ? 0.46 : 0.36; // the pin rests clear of the card
-      keys = [whole, ...stops.slice(1).map(s => held({ s: near, x: s.x - (ax - 0.5) * w / near, y: s.y - (ay - 0.5) * h / near })), whole];
+      const close = stops.slice(1).map(s => held({ s: near, x: s.x - (ax - 0.5) * w / near, y: s.y - (ay - 0.5) * h / near }));
+      // the whole coast comes back at the end only where each of its pins has its place: none under the card, none below the stage
+      // (a low or a very wide window). Else the journey ends at the last stop
+      const lost = s => { const px = w / 2 + (s.x - whole.x) * far, py = h / 2 + (s.y - whole.y) * far; return px > 0 && px < w && (py > h - 8 || (px < box.r + 13 && py > box.t - 6)); };
+      keys = [start, ...close, stops.some(lost) ? close[N - 2] : whole];
     }
     /** Draws position v: 0 is Levanto, 1 to N - 1 the stops after it, N the whole coast at the end. */
     function place(v) {
@@ -704,11 +726,11 @@
         stations[j].setAttribute("transform", `translate(${st.sx} ${st.sy}) scale(${k.toFixed(4)})`);
         st.pin.style.transform = `translate3d(${px.toFixed(1)}px,${py.toFixed(1)}px,0)`;
         set("in" + j, st.pin, "in", v >= j - 0.14);       // the pin falls as the train arrives
-        set("flip" + j, st.pin, "flip", px < 150);         // no room for the name on the left
+        set("flip" + j, st.pin, "flip", px < 150 || (px > box.r && px - 29 - st.tag < box.r && py - 8 > box.t)); // no room for the name on the left, or the card is there
         set("on" + j, st.pin, "on", j === now); set("li" + j, st.li, "on", j === now);
         set("dot" + j, st.dot, "on", j <= now); set("at" + j, st.dot, "at", j === now);
       });
-      set("all", pinsBox, "all", v > N - 0.5);              // the whole coast at the end: every name
+      set("all", pinsBox, "all", v > N - 0.5 && keys[N] !== keys[N - 1]); // the whole coast at the end: every name
       set("hint", hint, "gone", v > 0.3);
     }
     function read() {
@@ -729,28 +751,42 @@
       if (cur !== want && !frame) { then = performance.now(); frame = requestAnimationFrame(tick); }
     }
     function setLive(on) {
-      if (on) root.style.setProperty("--jtop", (head ? head.offsetHeight : 0) + "px"); // the stage begins under the header, whatever its height
+      if (on) root.style.setProperty("--jtop", under() + "px"); // the stage begins under the header, whatever its height
       if (on === live) { if (on) { measure(); follow(); if (!frame) place(cur); } return; }
+      // The map changes its height by several windows. The browser would keep the place one way only (scroll anchoring), so that
+      // is switched off for this change and the place is kept here: who is past the map goes on seeing the same things, who is
+      // on a map that becomes still finds its beginning. (Not at the first switch: a scroll position that the browser has put
+      // back after a reload was taken with the stage on.)
+      const page = document.documentElement, was = root.getBoundingClientRect();
+      page.style.overflowAnchor = "none"; requestAnimationFrame(() => { page.style.overflowAnchor = ""; });
       live = on; root.classList.toggle("live", on);
+      if (small) small.media = on ? "not all" : still.media; // from close by the small picture would be a blur
+      if (begun) {
+        const now = root.getBoundingClientRect();
+        if (was.bottom <= window.innerHeight / 2) window.scrollBy({ top: now.bottom - was.bottom, behavior: "instant" });
+        else if (!on && was.top < under()) window.scrollBy({ top: now.top - under(), behavior: "instant" });
+      }
       if (on) {
         measure(); read(); cur = want; shown = {}; place(cur);
-        const fine = Math.max(...Object.keys(pics).map(Number)), size = w >= 1000 && window.devicePixelRatio >= 1.5 && pics[fine] ? fine : MW;
-        if (pics[size]) { img.srcset = `${pics[size]} ${size}w`; img.sizes = size + "px"; } // from close by the small picture would be a blur
       } else {
         cancelAnimationFrame(frame); frame = 0;
-        if (still.set) { img.srcset = still.set; img.sizes = still.sizes; }
         layer.style.transform = ""; rail.setAttribute("viewBox", still.box); rail.style.removeProperty("--inv");
         done.style.strokeDashoffset = edge.style.strokeDashoffset = ""; done.style.visibility = edge.style.visibility = "";
         train.setAttribute("transform", still.train); stations.forEach((g, j) => g.setAttribute("transform", still.dots[j]));
       }
     }
-    const sync = () => setLive(!calm.matches && !paper && window.innerHeight - (head ? head.offsetHeight : 0) >= 420);
+    // The stage is as high as the window with the browser's bars showing (100svh), so that height decides. The window's own
+    // height grows and shrinks as a phone's toolbar hides and shows, and the map would switch on and off with it.
+    const probe = document.createElement("div"); probe.className = "jprobe"; root.append(probe);
+    const sync = () => setLive(!calm.matches && !paper && probe.offsetHeight - under() >= 420);
     window.addEventListener("scroll", follow, { passive: true });
     window.addEventListener("resize", sync);
     if (calm.addEventListener) calm.addEventListener("change", sync);
-    window.addEventListener("beforeprint", () => { paper = true; sync(); });
-    window.addEventListener("afterprint", () => { paper = false; sync(); });
-    sync();
+    if (window.ResizeObserver) new ResizeObserver(sync).observe(card); // another language, larger text: another height of the card
+    // printing also opens the folded texts (see init): afterwards the page is put back where it was
+    window.addEventListener("beforeprint", () => { if (!paper) kept = window.scrollY; paper = true; sync(); });
+    window.addEventListener("afterprint", () => { paper = false; sync(); requestAnimationFrame(() => { void root.offsetHeight; window.scrollTo({ top: kept, behavior: "instant" }); }); });
+    sync(); begun = true;
   }
 
   /* ---------- wiring ---------- */

@@ -1023,22 +1023,30 @@ test("the map of the coast: light pictures in three sizes, the stops in the pict
   const css = fs.readFileSync("public/levanto.css", "utf8");
   const block = html.slice(html.indexOf('<div class="journey" id="coast">'), html.indexOf('<div class="routes" id="routes">'));
   assert.ok(block.length > 0, "the map comes before the two lines of stops");
-  // one picture in three sizes, each within its weight; without script the small one, and none before the visitor comes near
-  const img = /<img id="jImg" src="([^"]+)" srcset="([^"]+)" sizes="[^"]+" width="(\d+)" height="(\d+)" alt="[^"]+" data-i18n-attr="alt:j_alt" loading="lazy"/.exec(block);
-  assert.ok(img, "the picture of the map");
-  const sizes = img[2].split(",").map(c => c.trim().split(/\s+/)), W = +img[3], H = +img[4], LIMIT = { "1500w": 150, "2700w": 400, "3600w": 650 };
-  assert.deepEqual(sizes.map(c => c[1]), Object.keys(LIMIT));
-  assert.equal(img[1], sizes[0][0]);
-  for (const [src, wide] of sizes) {
+  // one picture in three sizes, each within its weight. The page says which one a browser fetches, so that it fetches one only:
+  // the small one where the map stays still (no script, reduced motion, a low window), the finest on a wide and fine screen,
+  // else the one whose pixels the positions are
+  const pic = /<picture>\s*<source id="jStill" media="([^"]+)" srcset="([^"]+)" sizes="[^"]+">\s*<source media="([^"]+)" srcset="([^" ]+)">\s*<img id="jImg" src="([^"]+)" width="(\d+)" height="(\d+)" alt="[^"]+" data-i18n-attr="alt:j_alt" loading="lazy" decoding="async">\s*<\/picture>/.exec(block);
+  assert.ok(pic, "the picture of the map and its sources");
+  const W = +pic[6], H = +pic[7], small = pic[2].split(",").map(c => c.trim().split(/\s+/)), LIMIT = { "1500w": 150, "2700w": 400, "3600w": 650 };
+  assert.deepEqual(small.map(c => c[1]), ["1500w", W + "w"]);
+  assert.equal(small[1][0], pic[5], "the positions are pixels of the picture every browser can fall back on");
+  for (const q of ["(scripting: none)", "(prefers-reduced-motion: reduce)", "(max-height: 482px)"]) assert.ok(pic[1].split(",").map(m => m.trim()).includes(q), q);
+  assert.match(pic[3], /^\(min-width: 1000px\) and \(min-resolution: 1\.5dppx\)/);
+  for (const [src, wide] of [...small, [pic[4], "3600w"]]) {
     assert.match(src, /^\/img\/levanto\/map\/[\w.-]+\.webp$/);
     const data = fs.readFileSync("public" + src);
     assert.equal(data.subarray(0, 4).toString("latin1") + data.subarray(8, 12).toString("latin1"), "RIFFWEBP", src);
     assert.ok(data.length <= LIMIT[wide] * 1024, `${src} is larger than ${LIMIT[wide]} KB`);
   }
-  assert.ok(sizes.some(c => c[1] === W + "w"), "the positions are pixels of one of the pictures");
+  // the script leaves that choice to the page: on the stage it only rules the small picture out
+  assert.ok(/small\.media = on \? "not all" : still\.media/.test(script) && !/\.srcset\b/.test(script), "no picture chosen by the script");
   // the drawing over the picture has its size, and so has the stage in the style sheet
   assert.ok(block.includes(`<svg class="jrail" id="jRail" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice" aria-hidden="true"`));
   assert.ok(css.includes(`aspect-ratio:${W}/${H}`) && css.includes(`width:${W}px;height:${H}px`), "the style sheet knows the picture's size");
+  // the stage is measured in svh, and only a browser that knows the unit switches it on (else its height would be nothing)
+  assert.ok(/CSS\.supports\("height", "1svh"\)/.test(script) && css.includes(".jprobe{position:fixed;top:0;left:0;width:0;height:100svh;"), "the stage asks for svh");
+  assert.ok(!/\.live[^{}]*\{[^}]*\d(?:vh|dvh)\b/.test(css.slice(css.indexOf(".journey.live{"), css.indexOf("/* a pin:"))), "no height of the stage in a unit that moves with a phone's toolbar");
   // seven stops in the order of travel, each with its place in the picture, its station and its share of the line
   const stops = [...block.matchAll(/<li(?: class="here")? data-x="([\d.]+)" data-y="([\d.]+)" data-sx="([\d.]+)" data-sy="([\d.]+)" data-t="([\d.]+)"><b>([^<]+)<\/b><span data-i18n="(\w+)">[^<]*<\/span><i data-i18n="(jv_\d)">/g)];
   assert.deepEqual(stops.map(s => s[6]), ["Levanto", "Monterosso", "Vernazza", "Corniglia", "Manarola", "Riomaggiore", "La Spezia"]);
@@ -1063,6 +1071,7 @@ test("the map of the coast: light pictures in three sizes, the stops in the pict
   assert.ok(/li\.dataset\.x/.test(script) && !/coast[\w-]*\.webp|https?:\/\/[^"'`\s]*(?:tile|openstreetmap|overpass)/.test(script), "no picture address and no map service in the script");
   // where the map comes from: on the map with a link, and in the footer in every language
   assert.match(block, /<a href="https:\/\/www\.openstreetmap\.org\/copyright" target="_blank" rel="noopener">© OpenStreetMap<\/a>/);
+  assert.match(css.slice(css.indexOf("@media print{")), /\.jcredit a::after\{content:" \(openstreetmap\.org\/copyright\)"\}/, "on paper the address is printed");
   assert.ok(html.includes('<p data-i18n="f_map">'));
   for (const l of L.LANGS) {
     assert.match(T[l].f_map, /OpenStreetMap.*ODbL.*Copernicus.*EU-DEM.*ETOPO1.*National Oceanic and Atmospheric Administration.*SRTM.*U\.S\. Geological Survey/s, l);

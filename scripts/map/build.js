@@ -9,9 +9,11 @@
 // <data dir>/osm/qb.json, qc.json   optional: building outlines and built-up land (ways with their geometry); without them
 //                                   the settlements are soft patches around the place points
 //
-// It writes <out dir>/coast.png and <out dir>/overlay.json. The page uses the picture 2700 wide (and a finer one, 3600 wide,
-// with the same positions), as WebP in public/img/levanto/map/:
+// It writes <out dir>/coast.png and <out dir>/overlay.json. The page uses the picture 2700 wide, a small copy of it and a
+// finer one, 3600 wide, that shows the same land, as WebP in public/img/levanto/map/:
 //   cwebp -q 82 -m 6 coast.png -o coast.webp;  cwebp -q 80 -m 6 -resize 1500 0 coast.png -o coast-1500.webp
+// The finer picture is a second run with width 3600 into another folder (its overlay.json is in pixels of that picture: not for the page):
+//   node scripts/map/build.js <data dir> <other dir> 3600;  cwebp -q 80 -m 6 <other dir>/coast.png -o coast-3600.webp
 // overlay.json holds what public/levanto.html carries in its map block: the railway as paths and every stop's position
 // (pixels of the 2700 picture) and its place along the line. The painting itself is scripts/map/paint.js, in a blank page of
 // a headless browser; its colours and light are in scripts/map/look.json. Nothing is loaded from the network.

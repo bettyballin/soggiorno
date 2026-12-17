@@ -131,9 +131,11 @@ details[open] > summary > .more{transform:rotate(45deg);background:var(--espress
 @keyframes unfold{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
 
 /* why: two routes, as lines of stops (the third line, the train, belongs to the map above them) */
-.routes{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:56px;margin-top:clamp(64px,7vw,96px);padding-top:44px;border-top:1px solid var(--line)}
-.route{margin:0}
+.routes{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);grid-template-rows:auto auto;gap:56px;margin-top:clamp(64px,7vw,96px);padding-top:44px;border-top:1px solid var(--line)}
+/* (a caption that takes two lines in one column: both lines of dots still start at the same height) */
+.route{margin:0;display:grid;grid-template-rows:subgrid;grid-row:span 2;row-gap:0}
 .route figcaption,.jhead{display:flex;align-items:center;gap:10px;margin:0}
+.route figcaption{align-self:end}
 .route figcaption b,.jhead b{font-family:var(--serif);font-weight:400;font-size:22px;color:var(--espresso)}
 .route figcaption .ic,.jhead .ic{width:22px;height:22px;color:var(--caramel)}
 .line{list-style:none;margin:26px 0 0;padding:0;display:flex;position:relative;--n:7}
@@ -155,6 +157,7 @@ details[open] > summary > .more{transform:rotate(45deg);background:var(--espress
 .journey{position:relative;margin-top:clamp(56px,7vw,88px)}
 .jstage{max-width:var(--max);margin:0 auto;padding:0 var(--pad)}
 .jview{position:relative;aspect-ratio:2700/1932;overflow:hidden;background:#5fa5b8}
+.jmap picture{display:contents}
 .jmap,.jmap img{display:block;width:100%;height:100%}
 .jmap img{object-fit:cover}
 .jrail{position:absolute;inset:0;width:100%;height:100%;overflow:hidden;pointer-events:none}
@@ -172,12 +175,13 @@ details[open] > summary > .more{transform:rotate(45deg);background:var(--espress
 .t-dot{fill:var(--espresso);stroke:#fffaf0;stroke-width:2.4}
 @keyframes trainGlow{0%,100%{transform:scale(.75);opacity:.9}50%{transform:scale(1.25);opacity:.45}}
 .jpins,.jskip,.jfoot{display:none}
+.jprobe{position:fixed;top:0;left:0;width:0;height:100svh;visibility:hidden;pointer-events:none}
 .jcredit{position:absolute;right:0;bottom:0;margin:0;padding:3px 9px;font-size:11px;line-height:1.5;color:var(--espresso);background:rgba(251,247,241,.8)}
 .jcredit a{color:inherit;text-decoration:underline;text-underline-offset:2px}
 .jcard{padding-top:28px}
 
-.journey.live{height:calc(520vh - 62px);height:calc(100svh - var(--jtop,62px) + 7*var(--jstep,60svh))}
-.live .jstage{position:sticky;top:var(--jtop,62px);max-width:none;padding:0;height:calc(100vh - 62px);height:calc(100svh - var(--jtop,62px));overflow:hidden}
+.journey.live{height:calc(100svh - var(--jtop,62px) + 7*var(--jstep,60svh))}
+.live .jstage{position:sticky;top:var(--jtop,62px);max-width:none;padding:0;height:calc(100svh - var(--jtop,62px));overflow:hidden}
 .live .jview{position:absolute;inset:0;aspect-ratio:auto}
 .live .jmap{position:absolute;left:0;top:0;width:2700px;height:1932px;transform-origin:0 0}
 .live .jmap img{width:2700px;height:1932px;max-width:none}
@@ -210,9 +214,9 @@ details[open] > summary > .more{transform:rotate(45deg);background:var(--espress
 .live .jcard{position:absolute;left:clamp(16px,4vw,56px);bottom:clamp(16px,6vh,56px);width:min(372px,calc(100% - 32px));box-sizing:border-box;padding:22px 24px 18px;background:rgba(251,247,241,.93);-webkit-backdrop-filter:saturate(1.2) blur(14px);backdrop-filter:saturate(1.2) blur(14px);box-shadow:0 26px 60px -26px rgba(12,24,30,.75),0 2px 8px rgba(12,24,30,.16)}
 .live .jhead b{font-family:var(--font);font-size:11.5px;font-weight:600;letter-spacing:.2em;text-transform:uppercase;color:var(--deep)}
 .live .jhead .ic{width:18px;height:18px}
-.live .line{display:block;height:108px;margin:14px 0 0}
+.live .line{display:grid;grid-template-columns:minmax(0,1fr);min-height:108px;margin:14px 0 0}
 .live .line::before,.live .line li::before{display:none}
-.live .line li{position:absolute;inset:0;padding:0;display:grid;grid-template-columns:auto minmax(0,1fr);align-content:start;align-items:center;justify-items:start;gap:10px 12px;text-align:left;opacity:0;transform:translateY(10px);transition:opacity .28s,transform .28s}
+.live .line li{grid-area:1/1;padding:0;display:grid;grid-template-columns:auto minmax(0,1fr);align-content:start;align-items:center;justify-items:start;gap:10px 12px;text-align:left;opacity:0;transform:translateY(10px);transition:opacity .28s,transform .28s}
 .live .line li.on{opacity:1;transform:none;transition:opacity .35s .1s,transform .35s .1s}
 .live .line b{grid-column:1/-1;font-family:var(--serif);font-weight:400;font-size:clamp(34px,3.3vw,46px);line-height:1.04;overflow-wrap:normal}
 .live .line span{padding:3px 11px;border-radius:999px;font-size:13.5px;font-weight:600;color:var(--foam);background:var(--deep);white-space:nowrap}
@@ -223,20 +227,21 @@ details[open] > summary > .more{transform:rotate(45deg);background:var(--espress
 .jdots i{display:block;position:relative;width:9px;height:9px;box-sizing:border-box;border-radius:50%;background:var(--foam);border:2px solid var(--ocean);transition:background .3s,border-color .3s,box-shadow .3s,transform .3s}
 .jdots i.on{background:var(--ocean)}
 .jdots i.at{background:var(--espresso);border-color:var(--espresso);box-shadow:0 0 0 4px rgba(166,124,90,.25);transform:scale(1.2)}
-.jhint{display:flex;align-items:center;gap:7px;white-space:nowrap;font-size:11px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--mocha);transition:opacity .4s}
+.jhint{display:flex;align-items:center;gap:7px;min-width:0;text-align:right;line-height:1.3;font-size:11px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--mocha);transition:opacity .4s}
 .jhint.gone{opacity:0}
 .jhint .ic,.jskip .ic{width:14px;height:14px;transform:rotate(90deg)}
-.jhint .ic{animation:nudge 1.6s ease-in-out infinite}
+.jhint .ic{flex:none;animation:nudge 1.6s ease-in-out infinite}
 @keyframes nudge{0%,100%{transform:rotate(90deg) translateX(-2px)}50%{transform:rotate(90deg) translateX(3px)}}
 .live .jskip{display:inline-flex;align-items:center;gap:7px;position:absolute;right:clamp(12px,3vw,40px);top:clamp(12px,2.4vh,24px);padding:7px 13px;font-size:11px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;text-decoration:none;color:var(--espresso);background:rgba(251,247,241,.88);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
 .live .jskip:hover{background:var(--foam)}
+.jskip:focus-visible{outline-offset:-4px}
+@media (max-width:1000px){.r-names{display:none}} /* (smaller than 10 px there: the list below names the stops) */
 @media (max-width:760px){
-  .r-names{display:none}
   .live .jcard{left:12px;right:12px;bottom:12px;width:auto;padding:14px 16px 12px}
   .live .jhead{gap:8px}
   .live .jhead b{font-size:10.5px;letter-spacing:.12em}
   .live .jhead .ic{width:16px;height:16px}
-  .live .line{height:82px;margin-top:8px}
+  .live .line{min-height:82px;margin-top:8px}
   .live .line b{font-size:30px}
   .live .line li{gap:7px 10px}
   .live .line i{font-size:14px}
@@ -562,4 +567,5 @@ dialog.req::backdrop{background:rgba(51,36,27,.55);-webkit-backdrop-filter:blur(
   .deep .tile p,.deep .checks,.deep .fineprint,.deep .eyebrow{color:var(--fg2)}
   .hsteps .n{color:var(--fg);border-color:var(--fg2)}
   .tile,.apt-card,.acc details,.poster,.rules li,.jview{break-inside:avoid}
+  .jcredit a::after{content:" (openstreetmap.org/copyright)"}
 }
