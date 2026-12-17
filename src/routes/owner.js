@@ -21,7 +21,7 @@ import { fileAlloggiati, alloggiatiReadiness, runPortalFiling, portalData, fileR
 import { taxBreakdown, rulesOf } from "../tax.js";
 import { istatSummary, istatCsv } from "../istat.js";
 import { receiptHtml, noticeLetterHtml } from "../documents.js";
-import { cleanListing, mergeListing, notShownBecause, NOT_SHOWN_TEXT, TOWN, TOWN_TAX, townOf } from "../listing.js";
+import { cleanListing, mergeListing, notShownBecause, NOT_SHOWN_TEXT, pageOf, SAMPLE_OWNER, TOWN, TOWN_TAX, townOf } from "../listing.js";
 
 const r = Router();
 r.use(requireOwner);
@@ -57,7 +57,8 @@ r.get("/dashboard", async (req, res) => {
       // the calendar: the feed's address for the portals, the blocked dates, and what the last import of each portal calendar found
       const { feed_token, ical_state, ...rest } = a;
       const blocks = db.prepare("SELECT id, from_date, to_date, note, source, state FROM blocks WHERE apartment_id=? AND state<>'dismissed' ORDER BY from_date").all(a.id);
-      return { ...rest, feed_url: feedUrl(feedToken(a)), blocks, feeds: calendarState(a), rules: rulesOf(a), not_shown: a.listed ? notShownBecause(a, o.email) : null, bookings, taxPaid: db.prepare("SELECT id, period, amount, paid_at, reference, receipt_file IS NOT NULL AS has_receipt FROM tax_payments WHERE apartment_id=? ORDER BY period").all(a.id) };
+      // page: the hosts' page the listing names ("book" | "contact" | null), which the form's switch to requests is about
+      return { ...rest, feed_url: feedUrl(feedToken(a)), blocks, feeds: calendarState(a), rules: rulesOf(a), not_shown: a.listed ? notShownBecause(a, o.email) : null, page: pageOf({ ...a, sample: o.email === SAMPLE_OWNER }), bookings, taxPaid: db.prepare("SELECT id, period, amount, paid_at, reference, receipt_file IS NOT NULL AS has_receipt FROM tax_payments WHERE apartment_id=? ORDER BY period").all(a.id) };
     }
     const tenant = db.prepare("SELECT * FROM tenants WHERE apartment_id=? AND active=1").get(a.id);
     const invoices = tenant ? db.prepare("SELECT * FROM invoices WHERE tenant_id=? ORDER BY period DESC").all(tenant.id) : [];
@@ -71,9 +72,11 @@ r.get("/dashboard", async (req, res) => {
   const portals = db.prepare("SELECT id,type,name,url,mode,recipe,created_at, credentials_enc IS NOT NULL AS has_creds FROM portals WHERE owner_id=?").all(req.ownerId);
   const taxHistory = db.prepare(`SELECT tp.period, SUM(tp.amount) paid FROM tax_payments tp JOIN apartments a ON a.id=tp.apartment_id WHERE a.owner_id=? GROUP BY tp.period ORDER BY tp.period`).all(req.ownerId);
   const enquiries = db.prepare(`SELECT e.*, a.name apt_name FROM enquiries e JOIN apartments a ON a.id=e.apartment_id WHERE a.owner_id=? AND e.status='new' ORDER BY e.created_at DESC LIMIT 100`).all(req.ownerId);
+  // pageRequests: whether a booking request from the page reaches this account. The demo account's are passed on
+  // only where cfg.demoRequests says so (routes/public.js); the form says it where the host switches to requests.
   res.json({
     apartments: out, enquiries, settings: { enabled: settings?.enabled ?? 1, steps: settings ? JSON.parse(settings.steps_json) : DEFAULT_STEPS, auto_file: o.auto_file, lang: o.lang },
-    portals, taxHistory, baseUrl: cfg.baseUrl, town: { name: TOWN, tax: TOWN_TAX }, deadlines: openDeadlines(req.ownerId), overlaps: overlaps(req.ownerId), plan: planInfo(o), owner: { id: o.id, name: o.name, email: o.email },
+    portals, taxHistory, baseUrl: cfg.baseUrl, town: { name: TOWN, tax: TOWN_TAX }, pageRequests: o.email !== SAMPLE_OWNER || cfg.demoRequests, deadlines: openDeadlines(req.ownerId), overlaps: overlaps(req.ownerId), plan: planInfo(o), owner: { id: o.id, name: o.name, email: o.email },
     features: { ai: ai.enabled && ai.ok, aiStatus: ai, codeTables: tablesLoaded(), stripe: !mocks.stripe, email: !mocks.email, placeholders: PLACEHOLDERS, placeholderLabels: PLACEHOLDER_LABELS, filePlaceholders: FILE_PLACEHOLDERS },
   });
 });
@@ -89,7 +92,7 @@ r.post("/jobs/run", async (_req, res) => res.json(await hourly()));
 const APT_COLS = ["name", "city", "address", "comune_code", "comune_name", "checkin", "checkout", "access_notes", "rent", "utilities", "deposit", "due_day", "tax_per_night", "tax_min_age", "ical_urls", "tax_rules", "comune_portal_id", "istat_portal_id", "auto_portal_filing", "cin", "cir", "listed", "listing"];
 /**
  * Town-page fields: `listed` becomes 0/1, `listing` is cleaned and stored as JSON. `stored` is the listing the
- * apartment has now: what the dashboard form does not edit (the gallery, the booking page) is kept from it.
+ * apartment has now: what the dashboard form does not edit (the gallery, the number of the booking page) is kept from it.
  * Returns an error text or null.
  */
 const listingFields = (b, stored) => {

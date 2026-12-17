@@ -8,7 +8,7 @@ import { db } from "../db.js";
 import { cfg } from "../config.js";
 import { sendMail } from "../integrations/email.js";
 import { rateLimit } from "../ratelimit.js";
-import { TOWN, SAMPLE_OWNER, publicApartment, notShownBecause, validateEnquiry, enquiryMail, cleanListing, MAX_AHEAD_DAYS } from "../listing.js";
+import { TOWN, SAMPLE_OWNER, publicApartment, notShownBecause, validateEnquiry, enquiryMail, wayOf, MAX_AHEAD_DAYS } from "../listing.js";
 import { takenRanges, todayInTown } from "../calendar.js";
 
 const r = Router();
@@ -46,15 +46,15 @@ r.get("/apartments", (_req, res) => {
 /**
  * The nights of an apartment that are no longer free, for the request form: dates only, as merged ranges, from today
  * to as far ahead as a request can reach. Nothing says who booked, through which portal, how many stays a range is
- * made of, or whether it is a stay or a block. Only for apartments that take requests on this page: one with a
- * booking page (or the hosts' contact page) shows its availability there, and this page gives none out for it.
+ * made of, or whether it is a stay or a block. Only for apartments that take requests on this page (wayOf in
+ * src/listing.js: no booking page, or the host switched it to requests): one that is booked on the hosts' booking
+ * page (or asked for on their contact page) shows its availability there, and this page gives none out for it.
  */
 r.get("/apartments/:id/taken", (req, res) => {
   try {
     const id = /^\d{1,12}$/.test(req.params.id) ? +req.params.id : 0;
     const apt = db.prepare(`${TICKED} AND a.id=?`).get(SAMPLE_OWNER, id);
-    const listing = apt && !notShownBecause(apt) ? cleanListing(apt.listing) || {} : null;
-    if (!listing || listing.booking_id || (apt.sample && (listing.contact || !cfg.demoRequests))) return res.status(404).json({ error: "apartment" });
+    if (!apt || notShownBecause(apt) || wayOf(apt) !== "ask" || (apt.sample && !cfg.demoRequests)) return res.status(404).json({ error: "apartment" });
     const today = todayInTown(), last = new Date(Date.parse(today + "T00:00:00Z") + (MAX_AHEAD_DAYS + 366) * 864e5).toISOString().slice(0, 10);
     res.setHeader("Cache-Control", "public, max-age=60");
     res.json({ taken: takenRanges(apt.id, today).filter(([f]) => f <= last).map(([f, t]) => [f, t > last ? last : t]) });

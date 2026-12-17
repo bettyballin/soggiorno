@@ -256,6 +256,8 @@ const listingOf = a => { try { return JSON.parse(a.listing || "{}") || {}; } cat
 const NOT_SHOWN = { type: "Only short-term apartments can be shown on the Levanto page", host: "This account has not been enabled for the Levanto page: ask the operator of this site", town: "Only apartments in Levanto or Bonassola can be shown on the Levanto page: set the city or untick the box", cin: "Enter the CIN before you show the apartment on the Levanto page: every advert has to state it" };
 /** The ranges the server accepts for the listing numbers (src/listing.js): the form holds to them, so nothing is changed silently on save. */
 const LISTING_RANGE = { lSleeps: [1, 16], lBed: [0, 10], lBath: [1, 8], lSqm: [10, 500], lBeach: [0, 120], lStation: [0, 120], lPrice: [1, 5000] };
+/* How the page's button books an apartment is the server's rule (src/listing.js, wayOf): dashboard → apartments[].page says
+   which page of the hosts the listing names, and `requests` in the listing is the host's switch to requests on this site. */
 /** The towns whose apartments can be shown, and the shortest stay from which a place needs no CIN, as the server has them (src/listing.js: TOWN, NEARBY, LONG_STAY). */
 const LISTING_TOWNS = ["levanto", "bonassola"], LONG_STAY = 30;
 const cityKey = s => (s || "").trim().toLowerCase();
@@ -264,6 +266,8 @@ function listingBlock(a) {
   return `<h4>${ic("eye")}${_("Levanto page")}</h4>
    <label class="check"><input type="checkbox" id="lOn" ${a.listed ? "checked" : ""}><span>${_("Show this apartment on the public Levanto page")}${tip(_("Published: name, photo, the details below, check-in times, CIN and the tourist-tax rule. Never the address or the access notes. The city must be Levanto or Bonassola."))}</span></label>
    ${a.listed && a.not_shown ? `<div class="notice"><p>${_("Not on the Levanto page at the moment.")} ${_(NOT_SHOWN[a.not_shown])}</p></div>` : ""}
+   ${a.page ? `<label>${lab(_("Book button on the page"), _("With requests, visitors see the dates that are taken in this apartment's calendar and cannot ask for them. You accept or decline each request under Today."))}<select id="lWay"><option value="page"${L.requests ? "" : " selected"}>${_(a.page === "book" ? "Opens your booking page (vacation-bookings.com)" : "Opens your contact page")}</option><option value="request"${L.requests ? " selected" : ""}>${_("Booking request on this site, checked against your calendar")}</option></select></label>
+   <p class="hint" id="lWayNote" hidden>${ic("info")}<span>${_("Requests to this demo account are switched off on this installation: the page shows the apartment as a preview.")}</span></p>` : ""}
    <p class="hint" id="lTaxNote" hidden></p>
    <div class="row"><label style="flex:2">${_("Area")}<select id="lArea"><option value="">–</option>${Object.keys(AREAS).map(k => `<option value="${k}" ${L.area === k ? "selected" : ""}>${_(AREAS[k])}</option>`).join("")}</select></label>${num("lSleeps", _("Sleeps"), L.sleeps)}${num("lBed", lab(_("Bedrooms"), _("0 = studio")), L.bedrooms)}${num("lBath", _("Bathrooms"), L.bathrooms)}</div>
    <div class="row">${num("lSqm", "m²", L.sqm)}${num("lBeach", lab(_("Beach, min"), _("Minutes on foot to the beach")), L.beach_min)}${num("lStation", lab(_("Station, min"), _("Minutes on foot to the station")), L.station_min)}${num("lPrice", lab(_("From € / night"), _("Lowest nightly price, shown as “from”. Leave empty to hide it")), L.price_from)}</div>
@@ -299,6 +303,9 @@ function aptForm(type, id) {
     // Ticking the box for an apartment that still has the app's general tax rule: start from the town's rule instead
     // (the page shows the rule to every visitor). The host sees what was filled in and can change it before saving.
     // Only in the town itself: its rule is not the rule of the town next door. Changing the city asks again.
+    // the switch between the hosts' page and requests on this site (only for an apartment whose listing names a page)
+    const way = m.querySelector("#lWay");
+    if (way) (way.onchange = () => { m.querySelector("#lWayNote").hidden = !(way.value === "request" && D.pageRequests === false); })();
     const on = m.querySelector("#lOn"), town = D.town && D.town.tax;
     const general = () => +v("#tRate") === 1.5 && [15, 16].includes(+v("#tAge")) && +v("#tMax") === 0 && !v("#tSF") && !v("#tST");
     const inTown = () => cityKey(v("#fCity")) === cityKey(D.town && D.town.name);
@@ -322,7 +329,7 @@ function aptForm(type, id) {
         // stored as the host's own rule and the page shows none
         if (listed && !inTown() && general()) body.tax_rules = "";
         for (const [fid, [min, max]] of Object.entries(LISTING_RANGE)) { const el = m.querySelector("#" + fid); if (!el.checkValidity()) return stop(_("{label}: enter a whole number from {min} to {max}", { label: el.closest("label").textContent.trim(), min, max }), el); }
-        Object.assign(body, { listed: listed ? 1 : 0, listing: JSON.stringify({ area: v("#lArea"), sleeps: n("#lSleeps"), bedrooms: n("#lBed"), bathrooms: n("#lBath"), sqm: n("#lSqm"), beach_min: n("#lBeach"), station_min: n("#lStation"), price_from: n("#lPrice"), features: [...m.querySelectorAll("[data-feat]:checked")].map(x => x.dataset.feat), desc }) }); }
+        Object.assign(body, { listed: listed ? 1 : 0, listing: JSON.stringify({ area: v("#lArea"), sleeps: n("#lSleeps"), bedrooms: n("#lBed"), bathrooms: n("#lBath"), sqm: n("#lSqm"), beach_min: n("#lBeach"), station_min: n("#lStation"), price_from: n("#lPrice"), features: [...m.querySelectorAll("[data-feat]:checked")].map(x => x.dataset.feat), desc, requests: way ? way.value === "request" : undefined }) }); }
       try { await api(id ? `/owner/apartments/${id}` : "/owner/apartments", { method: id ? "PUT" : "POST", body }); m.remove(); toast(_("Saved")); reload(); } catch (e) { m.querySelector("#fErr").textContent = _(e.message); }
     };
     m.querySelector("#fDel") && (m.querySelector("#fDel").onclick = async () => { const b = m.querySelector("#fDel"); if (!b.dataset.sure) { b.dataset.sure = "1"; b.innerHTML = `${ic("trash")}${_("Really delete?")}`; return; } await api(`/owner/apartments/${id}`, { method: "DELETE" }); m.remove(); view = {}; reload(); });

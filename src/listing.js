@@ -48,7 +48,8 @@ export const PHOTOS_MAX = 12;
 /**
  * The hosts' booking pages. An apartment with `booking_id` (the number of its page there) is booked on that site: the
  * start page asks for the dates and the guests and opens the page with them. Only this one site, and only by number:
- * a host account cannot put an address of its own choosing behind the page's button.
+ * a host account cannot put an address of its own choosing behind the page's button. The host can switch an apartment
+ * to requests on this page instead (`requests`, see wayOf); the number stays stored for the way back.
  */
 export const BOOKING_SITE = "https://www.vacation-bookings.com/d/";
 /**
@@ -104,19 +105,33 @@ export function cleanListing(raw) {
   if ((typeof o.booking_id === "number" || typeof o.booking_id === "string") && /^[1-9]\d{0,11}$/.test(String(o.booking_id))) out.booking_id = Number(o.booking_id);
   // "ask the hosts on their contact page": a switch, never an address (see HOSTS_CONTACT)
   if (o.contact === true) out.contact = true;
+  // the host's switch in the dashboard: booking requests on this page, whatever page the listing names (see wayOf)
+  if (o.requests === true) out.requests = true;
   return out;
 }
 /**
- * The listing as a save from the dashboard stores it. The form there edits neither the gallery, the booking page,
- * the contact switch nor the shortest stay: a save that does not name them keeps what is stored. null = not usable JSON.
+ * The listing as a save from the dashboard stores it. The form there edits neither the gallery, the number of the
+ * booking page, the contact switch nor the shortest stay, and it shows the switch to requests only for an apartment
+ * that has a page to switch from: a save that does not name them keeps what is stored. null = not usable JSON.
  */
 export function mergeListing(raw, stored) {
   const given = asObject(raw), next = cleanListing(given);
   if (!next) return null;
   const old = cleanListing(stored) || {};
-  for (const k of ["photos", "booking_id", "contact", "min_nights"]) if (!(k in given) && old[k] != null) next[k] = old[k];
+  for (const k of ["photos", "booking_id", "contact", "requests", "min_nights"]) if (!(k in given) && old[k] != null) next[k] = old[k];
   return next;
 }
+
+/**
+ * How a listed apartment is booked from the page: "book" on the hosts' booking page, "contact" on their contact page
+ * (the demo account's listings only, see HOSTS_CONTACT), or "ask": a booking request on this page, which is checked
+ * against the apartment's own calendar (src/calendar.js). An apartment without either page takes requests anyway;
+ * `requests` is the host's switch for one that has a page: the request form takes its place.
+ */
+const wayOfListing = (l, sample) => (l.requests ? "ask" : l.booking_id ? "book" : l.contact && sample ? "contact" : "ask");
+export const wayOf = a => wayOfListing(cleanListing(a.listing) || {}, a.sample);
+/** The hosts' page an apartment's listing names, whatever the switch says: "book" | "contact" | null (none: nothing to switch). */
+export const pageOf = a => { const w = wayOfListing({ ...(cleanListing(a.listing) || {}), requests: false }, a.sample); return w === "ask" ? null : w; };
 
 /** The town of the page or one next door, in the page's spelling; null for any other place. */
 export const townOf = city => { const c = String(city || "").trim().toLowerCase(); return [TOWN, ...NEARBY].find(t => t.toLowerCase() === c) || null; };
@@ -160,13 +175,15 @@ const publicTax = r => ({
  * Every field is bounded here, whatever the row holds: the host controls these values and every visitor downloads them.
  */
 export function publicApartment(a) {
-  const { booking_id, contact, ...details } = cleanListing(a.listing) || {};
+  const listing = cleanListing(a.listing) || {}, way = wayOfListing(listing, a.sample);
+  // the page learns the way from the address it gets (or none: requests here), never the number or the switches
+  const { booking_id, contact, requests, ...details } = listing;
   const town = townOf(a.city);
   return {
     id: a.id, name: line(a.name, 80), photo: photoPath(a.photo), checkin: line(a.checkin, 5), checkout: line(a.checkout, 5), cin: line(a.cin, 40), cir: line(a.cir, 40),
     ...details,
     ...(town && town !== TOWN ? { town } : {}),
-    ...(booking_id ? { booking_url: BOOKING_SITE + booking_id } : contact && a.sample ? { contact_url: HOSTS_CONTACT } : {}),
+    ...(way === "book" ? { booking_url: BOOKING_SITE + booking_id } : way === "contact" ? { contact_url: HOSTS_CONTACT } : {}),
     // the host's own rule; without one, the rule a listing starts with is right for the town only (routes/owner.js)
     tax: publicTax(a.tax_rules || town === TOWN ? rulesOf(a) : { rate: 0 }),
     ...(a.sample ? { sample: true } : {}),

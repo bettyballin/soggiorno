@@ -625,6 +625,87 @@ test("dashboard: a save keeps the photos and the booking page, which its form do
   } finally { db.prepare("UPDATE apartments SET listing=? WHERE id=?").run(before, hiddenId); }
 });
 
+test("the host's switch: booking requests on this site instead of the booking page, checked against the calendar", async () => {
+  // the rule (src/listing.js): a switch that is exactly true, beside the number, which stays for the way back
+  assert.deepEqual(L.cleanListing({ booking_id: 52103290, requests: true }), { booking_id: 52103290, requests: true });
+  for (const bad of [false, 1, "true", "yes", null, {}]) assert.equal("requests" in L.cleanListing({ requests: bad }), false, String(bad));
+  const way = (listing, sample) => L.wayOf({ listing: JSON.stringify(listing), sample }), page = (listing, sample) => L.pageOf({ listing: JSON.stringify(listing), sample });
+  assert.equal(way({ booking_id: 5 }), "book"); assert.equal(way({ booking_id: 5, requests: true }), "ask");
+  assert.equal(way({ contact: true }, 1), "contact"); assert.equal(way({ contact: true, requests: true }, 1), "ask");
+  assert.equal(way({ contact: true }), "ask", "the contact page is the demo account's only"); assert.equal(way({}), "ask"); assert.equal(L.wayOf({ listing: "{not json" }), "ask");
+  assert.equal(page({ booking_id: 5, requests: true }), "book"); assert.equal(page({ contact: true, requests: true }, 1), "contact");
+  assert.equal(page({ contact: true, requests: true }), null); assert.equal(page({ requests: true }), null); assert.equal(page({}), null);
+  const row = { id: 1, name: "Casa", city: "Levanto", cin: "IT1", listing: JSON.stringify({ sleeps: 2, booking_id: 52103290, requests: true }) };
+  for (const pub of [L.publicApartment(row), L.publicApartment({ ...row, sample: 1, listing: JSON.stringify({ sleeps: 2, contact: true, requests: true }) })]) {
+    for (const k of ["booking_url", "contact_url", "booking_id", "contact", "requests"]) assert.equal(k in pub, false, k);
+    assert.equal(pub.sleeps, 2);
+  }
+  // a save that does not name the switch keeps it; one that switches it off drops it and keeps the number
+  assert.deepEqual(L.mergeListing({ sleeps: 4 }, { booking_id: 5, requests: true }), { sleeps: 4, booking_id: 5, requests: true });
+  assert.deepEqual(L.mergeListing({ sleeps: 4, requests: false }, { booking_id: 5, requests: true }), { sleeps: 4, booking_id: 5 });
+  assert.deepEqual(L.mergeListing({ sleeps: 4, requests: true }, { booking_id: 5 }), { sleeps: 4, requests: true, booking_id: 5 });
+
+  // through the dashboard, and what the page gets
+  const listingOf = id => db.prepare("SELECT listing FROM apartments WHERE id=?").get(id).listing;
+  const before = listingOf(realId), details = JSON.parse(before);
+  const put = listing => call("PUT", `/api/owner/apartments/${realId}`, { listing: JSON.stringify(listing) }, { as: hostId });
+  const onPage = async id => (await call("GET", "/api/public/apartments")).body.apartments.find(a => a.id === id);
+  const inDash = async (as, id) => { const d = (await call("GET", "/api/owner/dashboard", null, { as })).body; return { requests: d.pageRequests, page: d.apartments.find(a => a.id === id).page }; };
+  const taken = id => call("GET", `/api/public/apartments/${id}/taken`);
+  assert.equal((await inDash(hostId, realId)).page, null, "nothing to switch without a page");
+  db.prepare("UPDATE apartments SET listing=? WHERE id=?").run(JSON.stringify({ ...details, booking_id: 52103290 }), realId);
+  try {
+    assert.match((await onPage(realId)).booking_url, /\/d\/52103290$/); assert.equal((await taken(realId)).status, 404);
+    assert.deepEqual(await inDash(hostId, realId), { requests: true, page: "book" });
+    assert.equal((await put({ ...details, requests: true })).status, 200);
+    assert.deepEqual(JSON.parse(listingOf(realId)), { ...details, booking_id: 52103290, requests: true });
+    const shown = await onPage(realId);
+    for (const k of ["booking_url", "booking_id", "requests"]) assert.equal(k in shown, false, k);
+    const free = await taken(realId); assert.equal(free.status, 200); assert.ok(Array.isArray(free.body.taken));
+    // its own calendar decides: a stay shows as taken, and a request for those nights is refused
+    db.prepare("INSERT INTO bookings (apartment_id,guest_name,email,from_date,to_date,pax,token) VALUES (?,?,?,?,?,1,?)").run(realId, "Occupata Adesso", "occupata@example.org", day(200), day(203), "tok-switch-1");
+    assert.ok((await taken(realId)).body.taken.some(([f, t]) => f <= day(200) && t >= day(203)), "the stay is in the taken dates");
+    const ask = (from, to) => call("POST", "/api/public/enquiries", request({ email: "switch@example.org", from_date: from, to_date: to }), { ip: "203.0.113.77" });
+    assert.deepEqual((await ask(day(201), day(202))).body, { error: "taken" });
+    assert.equal((await ask(day(203), day(205))).status, 200, "free from the day the stay ends");
+    assert.equal((await inDash(hostId, realId)).page, "book", "the page it can be switched back to");
+    assert.equal((await put({ ...details, sleeps: 3 })).status, 200); // a save that does not name the switch
+    assert.equal("booking_url" in (await onPage(realId)), false);
+    assert.equal((await put({ ...details, requests: false })).status, 200);
+    assert.deepEqual(JSON.parse(listingOf(realId)), { ...details, booking_id: 52103290 });
+    assert.match((await onPage(realId)).booking_url, /\/d\/52103290$/); assert.equal((await taken(realId)).status, 404);
+    // the contact page is the demo account's: for any other account there is no page to switch from
+    db.prepare("UPDATE apartments SET listing=? WHERE id=?").run(JSON.stringify({ ...details, contact: true }), realId);
+    assert.equal((await inDash(hostId, realId)).page, null);
+  } finally {
+    db.prepare("UPDATE apartments SET listing=? WHERE id=?").run(before, realId);
+    db.prepare("DELETE FROM bookings WHERE token='tok-switch-1'").run(); db.prepare("DELETE FROM enquiries WHERE email='switch@example.org'").run();
+  }
+
+  // the demo account: its requests are passed on only where that is switched on, and its dashboard says so
+  const sample = db.prepare("SELECT id, listing FROM apartments WHERE owner_id=? AND listing LIKE '%booking_id%' ORDER BY id").get(demoId);
+  db.prepare("UPDATE apartments SET listing=? WHERE id=?").run(JSON.stringify({ ...JSON.parse(sample.listing), requests: true }), sample.id);
+  try {
+    const shown = await onPage(sample.id);
+    assert.equal(shown.sample, true); assert.equal("booking_url" in shown, false);
+    assert.equal((await taken(sample.id)).status, 200); assert.deepEqual(await inDash(demoId, sample.id), { requests: true, page: "book" });
+    cfg.demoRequests = false;
+    assert.equal((await taken(sample.id)).status, 404); assert.deepEqual(await inDash(demoId, sample.id), { requests: false, page: "book" });
+    assert.equal((await inDash(hostId, realId)).requests, true, "another account's requests arrive as always");
+    const flat = db.prepare("SELECT id FROM apartments WHERE owner_id=? AND listing LIKE '%\"contact\":true%'").get(demoId);
+    assert.ok(flat, "the demo account's flat that is asked for on the contact page"); assert.equal((await inDash(demoId, flat.id)).page, "contact");
+  } finally { cfg.demoRequests = true; db.prepare("UPDATE apartments SET listing=? WHERE id=?").run(sample.listing, sample.id); }
+
+  // the dashboard form has the switch and says it in every language; the page offers such an apartment in its booking form
+  const form = fs.readFileSync("public/owner.js", "utf8"), texts = fs.readFileSync("public/owner-i18n.js", "utf8");
+  assert.ok(form.includes('id="lWay"') && form.includes('requests: way ? way.value === "request" : undefined'), "the form sends the switch only where it shows it");
+  const said = [...form.slice(form.indexOf("${a.page ?"), form.indexOf('id="lTaxNote"')).matchAll(/_\("((?:[^"\\]|\\.)+)"\)/g)].map(m => m[1]);
+  assert.equal(said.length, 4, "the label, its tip, the request and the note; the two pages are a choice of one");
+  for (const k of [...said, "Opens your booking page (vacation-bookings.com)", "Opens your contact page"]) assert.equal(texts.split(JSON.stringify(k) + ": ").length - 1, 3, `"${k}" in Italian, German and French`);
+  assert.ok(script.includes("const pickable = a => bookable(a) || canAsk(a);") && script.includes("state.apts.some(pickable)") && script.includes("if (!bookable(a)) return askFor(f, a, v);"));
+  for (const l of L.LANGS) assert.ok(T[l].bk_hint_ask && T[l].bk_hint_ask !== T[l].bk_hint, l);
+});
+
 test("old booking requests and old mail copies are deleted after their retention periods", () => {
   const E = db.prepare("INSERT INTO enquiries (apartment_id,name,email,from_date,to_date,pax,status,answered_at) VALUES (?,?,?,?,?,1,?,?)");
   const ago = n => new Date(Date.now() - n * 864e5).toISOString().slice(0, 19).replace("T", " ");

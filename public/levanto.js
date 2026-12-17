@@ -1,8 +1,8 @@
 /* Levanto start page, for guests: language switch, the apartments from /api/public/apartments with their photos,
    the booking form, and the dialog with the details of one apartment. An apartment with a booking page of its
    hosts (booking_url) is booked there: the page only asks for dates and guests and opens that page with them.
-   An apartment without one takes a booking request, sent to its host. Plain browser script: no framework, no
-   build step.
+   An apartment without one, or one its host switched to requests in the dashboard, takes a booking request, sent
+   to its host and checked against the apartment's own calendar. Plain browser script: no framework, no build step.
    The texts live in levanto-i18n.js. The server writes those of the visitor's language into the page before it
    sends it (src/startPage.js); levanto.html itself carries the English ones as the fallback.
    The static copy of the page (scripts/build-pages.js, e.g. on GitHub Pages) has no server behind it. It marks <html>
@@ -31,7 +31,7 @@
    * shared by the booking form, the dialog and the next apartment; drafts: the message written to each apartment.
    * flash: a note above the list.
    */
-  const state = { lang: "en", apts: null, failed: false, loading: false, sampleRequests: false, open: null, openSeq: 0, opener: null, keep: {}, drafts: {}, taken: {}, sent: null, busy: false, flash: null };
+  const state = { lang: "en", apts: null, failed: false, loading: false, sampleRequests: false, asking: 0, open: null, openSeq: 0, opener: null, keep: {}, drafts: {}, taken: {}, sent: null, busy: false, flash: null };
 
   /* ---------- language ---------- */
   const t = (key, vars) => {
@@ -124,6 +124,8 @@
   const contactable = a => !!a && !bookable(a) && typeof a.contact_url === "string" && a.contact_url.startsWith("https://");
   /** Without either an apartment takes requests here; a sample one only where the server passes them on (a local installation, see cfg.demoRequests). */
   const canAsk = a => !bookable(a) && !contactable(a) && (!a.sample || state.sampleRequests);
+  /** What the booking band offers: an apartment with a booking page, or one that takes requests here. */
+  const pickable = a => bookable(a) || canAsk(a);
   /** A sample that is only a preview: nothing can be booked or asked. With a booking or contact page it is the hosts' real offer. */
   const preview = a => !!a.sample && !bookable(a) && !contactable(a);
   /** What the button of a card and the dialog lead to: "book" | "contact" | "ask" | "" (details only). */
@@ -245,14 +247,27 @@
     box.innerHTML = state.apts.length
       ? state.apts.map(card).join("")
       : `<div class="apts-msg"><span class="ico">${icon("home", "lg")}</span><p><b>${esc(t("apts_empty_t"))}</b></p></div>`;
-    const samples = state.apts.filter(preview).length, all = samples === state.apts.length;
+    // the note is about previews that cannot be asked for; where requests to them are passed on, the form says where they go
+    const samples = state.apts.filter(a => preview(a) && !canAsk(a)).length, all = samples === state.apts.length;
     note.hidden = !samples;
     note.textContent = samples ? t(all ? "apts_sample_all" : "apts_sample_some") : "";
-    // the booking form and the links to it are there once an apartment can be booked
-    const any = state.apts.some(bookable);
+    // the booking form and the links to it are there once an apartment can be booked or asked for
+    const any = state.apts.some(pickable);
     $("book").hidden = !any;
     document.querySelectorAll("[data-book-link]").forEach(el => { el.hidden = !any; });
-    fillBand();
+    fillBand(); howToBook();
+  }
+  /**
+   * The guests' section says where a stay is booked: on the hosts' booking page, as the page is written, or by a
+   * request to the host where every apartment takes requests here and none has a booking page (any more).
+   */
+  function howToBook() {
+    const list = (state.apts || []).filter(pickable), ask = list.length > 0 && !list.some(bookable);
+    // the key goes on the element as well, so that a change of language writes the same text again
+    const put = (id, key, text) => { const el = $(id); if (el) { el.dataset.i18n = key; el.textContent = text; } };
+    put("g2T", ask ? "g2_t_ask" : "g2_t", t(ask ? "g2_t_ask" : "g2_t"));
+    put("g2P", ask ? "g2_p_ask" : "g2_p", t(ask ? "g2_p_ask" : "g2_p"));
+    put("a1P", ask ? "a1_ask" : "a1", t(ask ? "a1_ask" : "a1"));
   }
   async function loadApts() {
     state.loading = true; $("apts").setAttribute("aria-busy", "true");
@@ -379,7 +394,7 @@
   }
 
   /* ---------- taken dates (request form): the nights that are no longer free. Dates only, nothing about who ---------- */
-  const TAKEN_SHOWN = 6, TAKEN_FRESH_MS = 60e3;
+  const TAKEN_SHOWN = 6, TAKEN_FRESH_MS = 60e3, TAKEN_WAIT_MS = 8e3, ASK_SIGN_MS = 400;
   /** The apartment's taken ranges [from, to), as far as the page knows them; the server checks again when the request is sent. */
   const takenOf = a => (a && state.taken[a.id] && state.taken[a.id].ranges) || [];
   const hitsTaken = (a, from, to) => takenOf(a).some(([f, u]) => f < to && from < u);
@@ -407,24 +422,28 @@
     if (SITE !== null || !canAsk(a)) return; // the static copy has no server to ask
     const have = state.taken[a.id];
     if (have && !force && Date.now() - have.at < TAKEN_FRESH_MS) return;
+    // an answer that does not come is given up: the band's button waits for this (askFor)
+    const stop = typeof AbortController === "function" ? new AbortController() : null, timer = stop ? setTimeout(() => stop.abort(), TAKEN_WAIT_MS) : 0;
     try {
-      const r = await fetch(`/api/public/apartments/${a.id}/taken`, { cache: force ? "reload" : "default", headers: { Accept: "application/json" } });
+      const r = await fetch(`/api/public/apartments/${a.id}/taken`, { cache: force ? "reload" : "default", headers: { Accept: "application/json" }, ...(stop ? { signal: stop.signal } : {}) });
       const data = r.ok ? await r.json() : null;
       if (data && Array.isArray(data.taken)) state.taken[a.id] = { at: Date.now(), ranges: data.taken.filter(x => Array.isArray(x) && isIso(x[0]) && isIso(x[1]) && x[0] < x[1]) };
     } catch { /* without the list the form still works: the server checks the dates of every request */ }
+    clearTimeout(timer);
     if (state.open === a && !$("reqForm").hidden) checkTaken();
   }
 
-  /* ---------- booking: dates and guests, then on to the hosts' booking page ---------- */
+  /* ---------- booking: dates and guests, then on to the hosts' booking page, or to the request form of an
+     apartment that takes requests here (the band only: in the dialog such an apartment shows the request form) ---------- */
   /** The same form twice: the band on the page (with a choice of apartment) and the one in the dialog of an apartment. */
   const FORMS = {
     band: { form: "bkForm", apt: "bkApt", from: "bkFrom", to: "bkTo", adults: "bkAdults", children: "bkChildren", err: "bkErr", done: "bkDone" },
     dlg: { form: "bookForm", from: "bdFrom", to: "bdTo", adults: "bdAdults", children: "bdChildren", stay: "bdStay", err: "bdErr", done: "bdDone" },
   };
-  const aptOf = f => (f.apt ? (state.apts || []).find(a => a.id === +$(f.apt).value && bookable(a)) : bookable(state.open) && state.open) || null;
+  const aptOf = f => (f.apt ? (state.apts || []).find(a => a.id === +$(f.apt).value && pickable(a)) : bookable(state.open) && state.open) || null;
   /** Adults 1 to n and children 0 to n - 1 for an apartment that sleeps n; before one is chosen, for the largest. */
   function fillParty(f) {
-    const a = aptOf(f), k = state.keep, max = a ? a.sleeps || 16 : Math.max(2, ...(state.apts || []).filter(bookable).map(x => x.sleeps || 16));
+    const a = aptOf(f), k = state.keep, max = a ? a.sleeps || 16 : Math.max(2, ...(state.apts || []).filter(pickable).map(x => x.sleeps || 16));
     const opts = (from, to, cur) => Array.from({ length: to - from + 1 }, (_, i) => `<option${from + i === cur ? " selected" : ""}>${from + i}</option>`).join("");
     $(f.adults).innerHTML = opts(1, max, Math.min(Math.max(+k.adults || 2, 1), max));
     $(f.children).innerHTML = opts(0, max - 1, Math.min(Math.max(+k.children || 0, 0), max - 1));
@@ -442,9 +461,21 @@
   /** The band's list of apartments, with the one chosen kept. */
   function fillBand() {
     const sel = $("bkApt"), cur = sel.value;
-    sel.innerHTML = `<option value="" data-i18n="bk_choose">${esc(t("bk_choose"))}</option>` + (state.apts || []).filter(bookable)
+    sel.innerHTML = `<option value="" data-i18n="bk_choose">${esc(t("bk_choose"))}</option>` + (state.apts || []).filter(pickable)
       .map(a => `<option value="${a.id}"${String(a.id) === cur ? " selected" : ""}>${esc(a.name)}${a.sleeps ? ` · ${esc(tn("sleeps", a.sleeps))}` : ""}</option>`).join("");
-    fillBook(FORMS.band);
+    fillBook(FORMS.band); bandHint();
+  }
+  /**
+   * The line under the band's button says where the button leads: to the hosts' booking page, or to the request form
+   * of an apartment that takes requests here. Before an apartment is chosen it says so only if all lead the same way.
+   */
+  function bandHint() {
+    const el = $("bkHint"), a = aptOf(FORMS.band), list = a ? [a] : (state.apts || []).filter(pickable);
+    const ask = list.length > 0 && !list.some(bookable), mixed = !ask && !list.every(bookable);
+    el.hidden = mixed;
+    if (mixed) { delete el.dataset.i18n; el.textContent = ""; return; }
+    // the key stays on the element, so that a change of language writes the same line again
+    el.dataset.i18n = ask ? "bk_hint_ask" : "bk_hint"; el.textContent = t(ask ? "bk_hint_ask" : "bk_hint");
   }
   const readBook = f => ({ from: $(f.from).value, to: $(f.to).value, adults: +$(f.adults).value || 0, children: +$(f.children).value || 0 });
   function bookStay(f) {
@@ -456,10 +487,11 @@
   /** Marks the field an error is about and says it; without a code, takes the mark and the message away. */
   function bookError(f, code, a) {
     $(f.form).querySelectorAll("[aria-invalid]").forEach(el => { el.removeAttribute("aria-invalid"); el.removeAttribute("aria-describedby"); });
-    $(f.err).textContent = code ? errorText(code, a, MAX_NIGHTS) : ""; // the booking form's own limit (checkBook), whatever the place's shortest stay
+    // the booking form's own limit (checkBook), whatever the place's shortest stay; for a request, the limits of the request form
+    $(f.err).textContent = code ? errorText(code, a, a && !bookable(a) ? mostNights(a) : MAX_NIGHTS) : "";
     if (!code) return;
     const v = readBook(f);
-    const el = $(code === "choose" ? f.apt : code === "pax" ? f.adults : code === "order" || code === "too_long" || (code === "dates" && isIso(v.from) && !isIso(v.to)) ? f.to : f.from);
+    const el = $(code === "choose" ? f.apt : code === "pax" ? f.adults : code === "order" || code === "too_short" || code === "too_long" || (code === "dates" && isIso(v.from) && !isIso(v.to)) ? f.to : f.from);
     el.setAttribute("aria-invalid", "true"); el.setAttribute("aria-describedby", f.err); el.focus();
   }
   /** The checks before the visitor is sent on; returns the error code or "". */
@@ -469,7 +501,9 @@
     if (!isIso(v.from) || !isIso(v.to)) return "dates";
     if (v.from < today) return "past";
     if (v.to <= v.from) return "order";
-    if (v.to > addDays(v.from, MAX_NIGHTS)) return "too_long";
+    // an apartment that takes requests here: the shortest and the longest stay its request form accepts
+    if (!bookable(a) && a.min_nights && v.to < addDays(v.from, a.min_nights)) return "too_short";
+    if (v.to > addDays(v.from, bookable(a) ? MAX_NIGHTS : mostNights(a))) return "too_long";
     if (v.from > addDays(today, MAX_AHEAD_DAYS)) return "dates";
     if (v.adults < 1 || v.adults + v.children > (a.sleeps || 16)) return "pax";
     return "";
@@ -486,7 +520,7 @@
     Object.assign(state.keep, { from_date: v.from, to_date: v.to, adults: v.adults, children: v.children });
     if (e.target.id === f.adults || e.target.id === f.children) state.keep.pax = v.adults + v.children; // the request form's "Guests"
     if (isIso(v.from)) $(f.to).min = addDays(v.from, 1);
-    if (f.apt && e.target.id === f.apt) fillParty(f); // another apartment sleeps another number
+    if (f.apt && e.target.id === f.apt) { fillParty(f); bandHint(); } // another apartment sleeps another number, and may be booked another way
     bookStay(f); bookError(f, null); $(f.done).textContent = "";
     if (f === FORMS.dlg) fillBook(FORMS.band);
   }
@@ -496,13 +530,36 @@
     if (bad) return bookError(f, bad, a);
     bookError(f, null);
     Object.assign(state.keep, { from_date: v.from, to_date: v.to, adults: v.adults, children: v.children });
+    if (!bookable(a)) return askFor(f, a, v);
     const url = bookingUrl(a, v);
     // a new tab, which learns nothing about this page; the line below says so, with the link again in case the browser held the tab back
     window.open(url, "_blank", "noopener,noreferrer");
     $(f.done).innerHTML = `${esc(t("bk_done"))} <a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(t("bk_again"))}</a>`;
   }
 
-  /* ---------- the request form (for an apartment without a booking page) ---------- */
+  /**
+   * From the band to an apartment that takes requests on this page: its calendar is asked first, and dates that are
+   * taken are said in the band. Free dates open the apartment with its request form, the dates and the guests filled in.
+   * The latest press counts. An answer does nothing if it comes after another press, after the visitor changed the
+   * band, or after a dialog was opened in the meantime: the page has moved on, and the next press asks again.
+   */
+  async function askFor(f, a, v) {
+    const seq = ++state.asking, opened = state.openSeq, done = $(f.done);
+    done.textContent = "";
+    // the wait is said (role=status) only when the answer takes a moment, not for the blink a quick one takes
+    const sign = setTimeout(() => { if (seq === state.asking) done.textContent = t("bk_asking"); }, ASK_SIGN_MS);
+    await loadTaken(a);
+    clearTimeout(sign);
+    if (seq !== state.asking) return; // a later press has taken over, and says its own wait
+    done.textContent = "";
+    const now = readBook(f);
+    if (opened !== state.openSeq || aptOf(f) !== a || ["from", "to", "adults", "children"].some(k => now[k] !== v[k])) return;
+    if (hitsTaken(a, v.from, v.to)) return bookError(f, "taken", a);
+    state.keep.pax = v.adults + v.children;
+    if (openApt(a.id, $("bkGo"))) $("reqForm").scrollIntoView({ block: "start" });
+  }
+
+  /* ---------- the request form (for an apartment without a booking page, or one switched to requests) ---------- */
   const FIELD = { name: "rqName", email: "rqEmail", dates: "rqFrom", past: "rqFrom", order: "rqTo", too_short: "rqTo", too_long: "rqTo", taken: "rqFrom", pax: "rqPax", consent: "rqOk" };
   const CODES = ["name", "email", "dates", "past", "order", "too_short", "too_long", "taken", "pax", "consent", "apartment", "slow", "limit", "busy", "network", "choose"];
   /** The text of an error; `a` is the apartment it is about (its beds, its shortest and longest stay). */
