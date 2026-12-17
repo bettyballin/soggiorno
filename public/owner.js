@@ -51,12 +51,20 @@ function applyLang() {
 
 async function boot() {
   applyLang();
-  const { owner } = await api("/auth/me");
-  if (!owner) { $("login").hidden = false; $("app").hidden = true; $("topActions").innerHTML = ""; return; }
+  const { owner, demo, register } = await api("/auth/me");
+  if (!owner) { loginOffers(demo, register); $("login").hidden = false; $("app").hidden = true; $("topActions").innerHTML = ""; return; }
   $("who").textContent = owner.name; $("login").hidden = true; $("app").hidden = false;
   $("topActions").innerHTML = `<button class="back" onclick="api('/auth/logout',{method:'POST'}).then(boot)">${ic("logout", "sm")}${_("Log out")}</button>`;
   const q = new URLSearchParams(location.search); if (q.get("subscribed")) { toast(_("Subscription active — thank you")); history.replaceState({}, "", location.pathname); }
   await reload();
+}
+/**
+ * What the login form offers on this installation (the server says so with /auth/me): the demo account, whose password
+ * is public, is filled in only where it may log in, and a new host account is offered only where registration is open.
+ */
+function loginOffers(demo, register) {
+  if (demo && !$("lEmail").value && !$("lPass").value) { $("lEmail").value = "demo@soggiorno.test"; $("lPass").value = "demo1234"; }
+  $("lNew").hidden = register === false;
 }
 async function reload() { D = await api("/owner/dashboard"); render(); }
 async function doLogin(e) { e.preventDefault(); $("lErr").textContent = ""; try { await api("/auth/login", { method: "POST", body: { email: $("lEmail").value, password: $("lPass").value } }); boot(); } catch (err) { $("lErr").textContent = err.message; } }

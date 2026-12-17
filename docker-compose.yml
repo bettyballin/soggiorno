@@ -11,7 +11,7 @@ services:
       DB_PATH: /app/data/soggiorno.db
       UPLOAD_DIR: /app/uploads
       BACKUP_DIR: /app/data/backups
-      BASE_URL: ${BASE_URL:-https://${DOMAIN:-localhost}}
+      BASE_URL: https://${DOMAIN:-localhost}   # never the http://localhost of a copied .env: the app takes a local address for a private installation
     volumes:
       - ./data:/app/data
       - ./uploads:/app/uploads

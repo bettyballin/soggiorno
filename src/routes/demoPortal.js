@@ -9,7 +9,8 @@ import multer from "multer";
 
 const r = Router();
 r.use(express.urlencoded({ extended: false }));
-const upload = multer({ storage: multer.memoryStorage() });
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const sessions = new Set();
 let protocol = 2026001;
 
@@ -27,7 +28,7 @@ r.get("/login", (req, res) => res.send(page("Accesso", `<h2>Accesso operatori</h
 r.post("/login", (req, res) => {
   if (req.body.username !== "demo" || req.body.password !== "demo") return res.redirect("/demo-portal/login?err=1");
   const sid = Math.random().toString(36).slice(2); sessions.add(sid);
-  res.cookie("demo_sid", sid, { httpOnly: true }); res.redirect("/demo-portal/dichiarazione");
+  res.cookie("demo_sid", sid, { httpOnly: true, sameSite: "lax" }); res.redirect("/demo-portal/dichiarazione");
 });
 const authed = (req, res, next) => { const sid = (req.headers.cookie || "").match(/demo_sid=(\w+)/)?.[1]; if (!sessions.has(sid)) return res.redirect("/demo-portal/login"); next(); };
 r.get("/dichiarazione", authed, (_, res) => {
@@ -47,9 +48,9 @@ r.get("/dichiarazione", authed, (_, res) => {
 <button id="invia" type="submit">Invia dichiarazione</button></form>`));
 });
 r.post("/dichiarazione", authed, upload.single("ricevuta"), (req, res) => {
-  const b = req.body; const n = protocol++;
+  const b = Object.fromEntries(Object.entries(req.body).map(([k, v]) => [k, esc(v)])); const n = protocol++;
   res.send(page("Ricevuta", `<div class="ok"><h2>Dichiarazione acquisita</h2><p>Protocollo n. <b>${n}</b> del ${new Date().toLocaleDateString("it-IT")}</p>
-<p>Struttura: ${b.struttura} · Periodo: ${b.periodo} · Arrivi: ${b.arrivi} · Pernottamenti: ${b.pernottamenti} · Importo: € ${b.importo} · Versato il ${b.data_pagamento || "–"} · ${b.tipo || ""}${b.conferma ? " · confermata" : ""}${req.file ? ` · Allegato: ${req.file.originalname}` : ""}</p></div>
+<p>Struttura: ${b.struttura} · Periodo: ${b.periodo} · Arrivi: ${b.arrivi} · Pernottamenti: ${b.pernottamenti} · Importo: € ${b.importo} · Versato il ${b.data_pagamento || "–"} · ${b.tipo || ""}${b.conferma ? " · confermata" : ""}${req.file ? ` · Allegato: ${esc(req.file.originalname)}` : ""}</p></div>
 <p><a href="/demo-portal/dichiarazione">Nuova dichiarazione</a></p>`));
 });
 export default r;

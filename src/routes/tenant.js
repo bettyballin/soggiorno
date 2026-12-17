@@ -1,20 +1,19 @@
 import { Router } from "express";
 import bcrypt from "bcryptjs";
 import multer from "multer";
-import path from "node:path";
-import crypto from "node:crypto";
 import { db } from "../db.js";
 import { cfg } from "../config.js";
-import { checkoutUrl, setupAutopayUrl } from "../integrations/stripe.js";
+import { checkoutUrl, setupAutopayUrl, payOnline, PAY_OFF } from "../integrations/stripe.js";
 import { ensureInvoices } from "../jobs/reminders.js";
 import { sendMail } from "../integrations/email.js";
+import { acceptUpload, storedName } from "../uploads.js";
 import { receiptHtml } from "../documents.js";
 
 const r = Router();
 const upload = multer({
-  storage: multer.diskStorage({ destination: cfg.uploadDir, filename: (_, f, cb) => cb(null, crypto.randomBytes(12).toString("hex") + path.extname(f.originalname).toLowerCase()) }),
+  storage: multer.diskStorage({ destination: cfg.uploadDir, filename: storedName }),
   limits: { fileSize: 15 * 1024 * 1024 },
-  fileFilter: (_, f, cb) => cb(null, /^(image\/|application\/pdf)/.test(f.mimetype)),
+  fileFilter: acceptUpload,
 });
 export const TENANT_DOCS = [
   { kind: "id", name: "Identity document", hint: "Passport or carta d'identità, both sides" },
@@ -38,7 +37,7 @@ r.get("/:token", (req, res) => {
   res.json({ tenant: { name: t.name, email: t.email, since: t.since, autopay: t.autopay, hasPassword: !!t.password_hash, lang: t.lang },
     apartment: { name: t.apt_name, city: t.city, address: t.address, photo: t.photo, rent: t.rent, utilities: t.utilities, deposit: t.deposit, due_day: t.due_day },
     deposit: { amount: t.deposit, received_at: t.deposit_received_at, returned_at: t.deposit_returned_at, deductions },
-    owner: { name: t.owner_name, email: t.owner_email }, invoices, documents: TENANT_DOCS.map(d => ({ ...d, uploaded: docs.find(x => x.kind === d.kind) || null })), lastReminder: lastReminder || null });
+    owner: { name: t.owner_name, email: t.owner_email }, invoices, documents: TENANT_DOCS.map(d => ({ ...d, uploaded: docs.find(x => x.kind === d.kind) || null })), lastReminder: lastReminder || null, payOnline });
 });
 r.put("/:token/lang", (req, res) => { db.prepare("UPDATE tenants SET lang=? WHERE id=?").run(req.body.lang || null, req.tenant.id); res.json({ ok: true }); });
 
@@ -46,6 +45,7 @@ r.post("/:token/invoices/:id/pay", async (req, res) => {
   const inv = db.prepare("SELECT * FROM invoices WHERE id=? AND tenant_id=?").get(req.params.id, req.tenant.id);
   if (!inv) return res.status(404).json({ error: "invoice not found" });
   if (inv.status === "paid") return res.json({ paid: true });
+  if (!payOnline) return res.status(503).json({ error: PAY_OFF });
   res.json({ url: await checkoutUrl({ kind: "invoice", id: inv.id, amount: inv.amount, description: `Rent ${req.tenant.apt_name} ${inv.period}`, email: req.tenant.email, returnTo: `${cfg.baseUrl}/t/${req.tenant.token}` }) });
 });
 r.get("/:token/invoices/:id/receipt", (req, res) => {
@@ -74,6 +74,7 @@ r.put("/:token/password", (req, res) => {
 /** Autopay: start the card/SEPA setup (Stripe Checkout in setup mode), or switch it off. */
 r.post("/:token/autopay", async (req, res) => {
   if (req.body.enabled === false) { db.prepare("UPDATE tenants SET autopay=0 WHERE id=?").run(req.tenant.id); return res.json({ ok: true, autopay: 0 }); }
+  if (!payOnline) return res.status(503).json({ error: PAY_OFF });
   res.json({ url: await setupAutopayUrl({ tenant: req.tenant, returnTo: `${cfg.baseUrl}/t/${req.tenant.token}` }) });
 });
 export default r;

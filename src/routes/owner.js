@@ -6,6 +6,8 @@ import { fileURLToPath } from "node:url";
 import multer from "multer";
 import { db, token, nowIso, encrypt, decrypt, nights } from "../db.js";
 import { requireOwner } from "./auth.js";
+import { hostsAccount } from "../adopt.js";
+import { shownInline, headerName } from "../uploads.js";
 import { cfg, mocks } from "../config.js";
 import { sendMail } from "../integrations/email.js";
 import { runReminders, ensureInvoices, reminderText, DEFAULT_STEPS } from "../jobs/reminders.js";
@@ -58,7 +60,7 @@ r.get("/dashboard", async (req, res) => {
       const { feed_token, ical_state, ...rest } = a;
       const blocks = db.prepare("SELECT id, from_date, to_date, note, source, state FROM blocks WHERE apartment_id=? AND state<>'dismissed' ORDER BY from_date").all(a.id);
       // page: the hosts' page the listing names ("book" | "contact" | null), which the form's switch to requests is about
-      return { ...rest, feed_url: feedUrl(feedToken(a)), blocks, feeds: calendarState(a), rules: rulesOf(a), not_shown: a.listed ? notShownBecause(a, o.email) : null, page: pageOf({ ...a, sample: o.email === SAMPLE_OWNER }), bookings, taxPaid: db.prepare("SELECT id, period, amount, paid_at, reference, receipt_file IS NOT NULL AS has_receipt FROM tax_payments WHERE apartment_id=? ORDER BY period").all(a.id) };
+      return { ...rest, feed_url: feedUrl(feedToken(a)), blocks, feeds: calendarState(a), rules: rulesOf(a), not_shown: a.listed ? notShownBecause(a, o.email) : null, page: pageOf({ ...a, sample: o.email === SAMPLE_OWNER, hosts: o.id === hostsAccount() }), bookings, taxPaid: db.prepare("SELECT id, period, amount, paid_at, reference, receipt_file IS NOT NULL AS has_receipt FROM tax_payments WHERE apartment_id=? ORDER BY period").all(a.id) };
     }
     const tenant = db.prepare("SELECT * FROM tenants WHERE apartment_id=? AND active=1").get(a.id);
     const invoices = tenant ? db.prepare("SELECT * FROM invoices WHERE tenant_id=? ORDER BY period DESC").all(tenant.id) : [];
@@ -360,7 +362,14 @@ r.post("/reminders/run", async (req, res) => res.json({ sent: await runReminders
 
 /* ---------- documents ---------- */
 const ownDoc = (req, id) => db.prepare(`SELECT d.* FROM documents d LEFT JOIN tenants t ON t.id=d.tenant_id LEFT JOIN bookings b ON b.id=d.booking_id JOIN apartments a ON a.id=COALESCE(t.apartment_id,b.apartment_id) WHERE d.id=? AND a.owner_id=?`).get(id, req.ownerId);
-r.get("/documents/:id", (req, res) => { const d = ownDoc(req, req.params.id); if (!d) return notFound(res); res.setHeader("Content-Disposition", `inline; filename="${d.original_name}"`); res.sendFile(path.resolve(cfg.uploadDir, d.stored_name)); });
+// a guest's or tenant's file: shown in the browser only if it is a picture or a PDF, otherwise a download (uploads.js)
+r.get("/documents/:id", (req, res) => {
+  const d = ownDoc(req, req.params.id); if (!d) return notFound(res);
+  const shown = shownInline(d.stored_name);
+  res.setHeader("Content-Disposition", `${shown ? "inline" : "attachment"}; filename="${headerName(d.original_name)}"`);
+  if (!shown) res.type("application/octet-stream");
+  res.sendFile(path.resolve(cfg.uploadDir, d.stored_name));
+});
 r.put("/documents/:id/status", async (req, res) => {
   const d = ownDoc(req, req.params.id); if (!d) return notFound(res);
   const status = ["accepted", "rejected", "pending"].includes(req.body.status) ? req.body.status : "pending";

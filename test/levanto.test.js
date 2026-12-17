@@ -15,6 +15,7 @@ import express from "express";
 process.env.DB_PATH = "./data/test-levanto.db";
 process.env.UPLOAD_DIR = "./data/test-uploads";
 process.env.DEMO_REQUESTS = "true"; // requests to the sample apartments are passed on, as on a local installation; one test switches it off
+process.env.DEMO_LOGIN = "true"; // and the demo account may log in, as on a local installation (test/install.test.js has the public one)
 for (const k of ["SMTP_URL", "STRIPE_SECRET_KEY", "STRIPE_PRICE_ID", "ADMIN_EMAIL", "AI_PROVIDER"]) process.env[k] = "";
 for (const ext of ["", "-wal", "-shm"]) fs.rmSync(process.env.DB_PATH + ext, { force: true });
 

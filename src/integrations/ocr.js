@@ -16,7 +16,9 @@ let workerP = null, busy = Promise.resolve();
 
 async function worker() {
   if (!workerP) workerP = (async () => {
-    const w = await createWorker("ocrb_int", 1, { langPath: dataDir, gzip: false, cacheMethod: "none" });
+    // errorHandler: without one, tesseract.js throws a failed read from its message handler as well, outside every
+    // try/catch, and a single unreadable upload ends the whole server process
+    const w = await createWorker("ocrb_int", 1, { langPath: dataDir, gzip: false, cacheMethod: "none", errorHandler: e => console.error("ocr: " + (e?.message || e)) });
     await w.setParameters({ tessedit_char_whitelist: WHITELIST, tessedit_pageseg_mode: PSM.SINGLE_BLOCK, preserve_interword_spaces: "0" });
     return w;
   })().catch(e => { workerP = null; throw e; });

@@ -11,6 +11,7 @@
     "reminders": "node src/jobs/reminders.js",
     "record": "node bin/record.js",
     "jobs": "node src/jobs/scheduler.js",
+    "adopt": "node bin/adopt.js",
     "ai:check": "node bin/ai-check.js",
     "backup": "node -e \"import('./src/jobs/scheduler.js').then(m=>console.log(m.backup()))\"",
     "test": "DB_PATH=./data/test.db node --test test/*.test.js",

@@ -41,7 +41,8 @@ app.use("/api/pay", pay);
 app.use("/api/public", rateLimit({ windowMs: 60e3, max: 120 }), site);
 // each apartment's calendar as an iCal feed for the portals; the limit makes guessing an address pointless
 app.use("/cal", rateLimit({ windowMs: 60e3, max: 120 }), calendar);
-app.use("/demo-portal", demoPortal);
+// the practice portal for the recorder (login demo/demo): a local installation only
+if (cfg.local) app.use("/demo-portal", demoPortal);
 app.get("/api/health", (_, res) => res.json({ ok: true, mocks, version: "0.4.1" }));
 
 // pages: the town start page for guests (Levanto) is served at /, its page for hosts at /for-hosts, the host app at /host
@@ -98,6 +99,11 @@ app.use((err, _req, res, _next) => {
   res.status(err.status || 500).json({ error: err.message });
 });
 
+// A public address with a secret everybody can read would let anybody sign a login cookie for any host.
+if (!cfg.local && cfg.publicSecret) {
+  console.error(`APP_SECRET is not set, or is the example value, and BASE_URL (${cfg.baseUrl}) is not this computer.\nSet a long random APP_SECRET (openssl rand -hex 32) and start again.`);
+  process.exit(1);
+}
 seedIfEmpty();
 cron.schedule("7 * * * *", () => hourly().then(r => console.log("[hourly]", JSON.stringify(r))), { timezone: cfg.tz });
 // the portals' calendars every 15 minutes: the run at :07 is part of the hourly jobs (see jobs/scheduler.js)
@@ -106,5 +112,5 @@ cron.schedule(cfg.reminderCron, () => daily().then(r => console.log("[daily]", J
 
 ocrWarmUp();
 app.listen(cfg.port, () => {
-  console.log(`Soggiorno on ${cfg.baseUrl}  (stripe ${mocks.stripe ? "MOCK" : "live"}, email ${mocks.email ? "MOCK" : "smtp"}, ai ${mocks.ai ? "off" : cfg.aiProvider}, billing ${mocks.billing ? "free" : "stripe"}, alloggiati ${cfg.alloggiatiLive ? "LIVE" : "test-only"})`);
+  console.log(`Soggiorno on ${cfg.baseUrl}  (stripe ${mocks.stripe ? "MOCK" : "live"}, email ${mocks.email ? "MOCK" : "smtp"}, ai ${mocks.ai ? "off" : cfg.aiProvider}, billing ${mocks.billing ? "free" : "stripe"}, alloggiati ${cfg.alloggiatiLive ? "LIVE" : "test-only"}, demo login ${cfg.demoLogin ? "ON" : "off"}, new accounts ${cfg.registration ? "open" : "closed"})`);
 });

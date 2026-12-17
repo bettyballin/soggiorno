@@ -55,7 +55,9 @@ export const BOOKING_SITE = "https://www.vacation-bookings.com/d/";
 /**
  * The contact page of the hosts whose places the demo account shows (levantoDemo.js). Their flat without a booking
  * page, let by the month, is asked for there: its listing says so (`contact: true`). The page gets this address for
- * the demo account's listings only; a place of any other account without a booking page takes requests on this site.
+ * the hosts' own places only: the demo account's listings (rows marked `sample`) and, once the hosts took their
+ * apartments over into an account of their own (src/adopt.js), that account's listings (rows marked `hosts`). A place
+ * of any other account without a booking page takes requests on this site.
  * Like the booking page it is a fixed address: no account can put one of its own behind the page's button.
  */
 export const HOSTS_CONTACT = "https://www.cinqueterreholidayrentals.com/contact-us";
@@ -128,10 +130,12 @@ export function mergeListing(raw, stored) {
  * against the apartment's own calendar (src/calendar.js). An apartment without either page takes requests anyway;
  * `requests` is the host's switch for one that has a page: the request form takes its place.
  */
-const wayOfListing = (l, sample) => (l.requests ? "ask" : l.booking_id ? "book" : l.contact && sample ? "contact" : "ask");
-export const wayOf = a => wayOfListing(cleanListing(a.listing) || {}, a.sample);
+const wayOfListing = (l, theirs) => (l.requests ? "ask" : l.booking_id ? "book" : l.contact && theirs ? "contact" : "ask");
+/** Is the row one of the hosts' own places: a sample of the demo account, or of the account that took the samples over? */
+const theirs = a => !!(a.sample || a.hosts);
+export const wayOf = a => wayOfListing(cleanListing(a.listing) || {}, theirs(a));
 /** The hosts' page an apartment's listing names, whatever the switch says: "book" | "contact" | null (none: nothing to switch). */
-export const pageOf = a => { const w = wayOfListing({ ...(cleanListing(a.listing) || {}), requests: false }, a.sample); return w === "ask" ? null : w; };
+export const pageOf = a => { const w = wayOfListing({ ...(cleanListing(a.listing) || {}), requests: false }, theirs(a)); return w === "ask" ? null : w; };
 
 /** The town of the page or one next door, in the page's spelling; null for any other place. */
 export const townOf = city => { const c = String(city || "").trim().toLowerCase(); return [TOWN, ...NEARBY].find(t => t.toLowerCase() === c) || null; };
@@ -171,11 +175,12 @@ const publicTax = r => ({
 });
 
 /**
- * The public view of an apartment row (`sample` is set by the query in routes/public.js for the demo account).
+ * The public view of an apartment row (`sample` and `hosts` are set by the query in routes/public.js: the demo
+ * account's rows, and those of the account that took the hosts' apartments over).
  * Every field is bounded here, whatever the row holds: the host controls these values and every visitor downloads them.
  */
 export function publicApartment(a) {
-  const listing = cleanListing(a.listing) || {}, way = wayOfListing(listing, a.sample);
+  const listing = cleanListing(a.listing) || {}, way = wayOfListing(listing, theirs(a));
   // the page learns the way from the address it gets (or none: requests here), never the number or the switches
   const { booking_id, contact, requests, ...details } = listing;
   const town = townOf(a.city);
@@ -190,7 +195,7 @@ export function publicApartment(a) {
   };
 }
 
-const EMAIL = /^[^\s@<>"',;:\\()[\]]+@[^\s@<>"',;:\\()[\]]+\.[a-z]{2,}$/i;
+export const EMAIL = /^[^\s@<>"',;:\\()[\]]+@[^\s@<>"',;:\\()[\]]+\.[a-z]{2,}$/i;
 export const isIsoDate = s => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s + "T00:00:00Z")) && new Date(s + "T00:00:00Z").toISOString().slice(0, 10) === s;
 const addDays = (iso, n) => new Date(Date.parse(iso + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10);
 export const MAX_NIGHTS = 90, MAX_AHEAD_DAYS = 730;

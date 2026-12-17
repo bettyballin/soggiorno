@@ -1,0 +1,17 @@
+# The Caddy of the other stack, with Soggiorno added (join-caddy.sh installs this file; README.md in this folder).
+# The other site's own Caddyfile is mounted beside it and read unchanged, first, so that anything it sets for the
+# whole server stays in front.
+import /etc/caddy/other.Caddyfile
+
+{$SOGGIORNO_DOMAIN} {
+	encode gzip
+	reverse_proxy soggiorno:3000
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy same-origin
+	}
+	request_body {
+		max_size 20MB
+	}
+}

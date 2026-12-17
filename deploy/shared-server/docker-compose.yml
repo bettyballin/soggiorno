@@ -1,0 +1,40 @@
+# Soggiorno beside another site on one server. The other stack's Caddy keeps ports 80 and 443 and passes this app's
+# name on to it (README.md in this folder); this file runs the app alone, without a Caddy of its own.
+# Settings and data live outside the code, in $SOGGIORNO_HOME (default ~/soggiorno-data; up.sh sets it up), so
+# copying a new version of the code never touches them.
+name: soggiorno
+services:
+  # Never call this service "app": Docker gives a container its service name on every network it joins, and the other
+  # stack's Caddy finds its own site as "app". Two answers to that name would send visitors to the wrong site.
+  soggiorno:
+    build:
+      context: ../..
+      target: ${APP_TARGET:-base}        # base = no browser; browser = with Playwright for the portal recipes
+    restart: unless-stopped
+    init: true                           # passes "stop" on to node, so an update does not wait ten seconds and then kill it
+    user: "${APP_UID:-1000}:${APP_GID:-1000}"   # the server user who owns $SOGGIORNO_HOME, so that the app can write there
+    env_file:
+      - ${SOGGIORNO_HOME:-${HOME}/soggiorno-data}/app.env
+    environment:
+      PORT: "3000"
+      DB_PATH: /app/data/soggiorno.db
+      UPLOAD_DIR: /app/uploads
+      BACKUP_DIR: /app/data/backups
+      BASE_URL: https://${DOMAIN:?set DOMAIN in app.env}
+    volumes:
+      - ${SOGGIORNO_HOME:-${HOME}/soggiorno-data}/data:/app/data
+      - ${SOGGIORNO_HOME:-${HOME}/soggiorno-data}/uploads:/app/uploads
+    expose: ["3000"]
+    mem_limit: 2g                        # the server is shared: the text recognition may take what it needs, not more
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    networks: [edge]
+networks:
+  # The one network the other stack's Caddy joins to reach this app (caddy.override.yml). The app sees nothing else
+  # of that stack: not its database, not its app.
+  edge:
+    name: soggiorno_edge

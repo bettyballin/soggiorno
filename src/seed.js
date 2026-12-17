@@ -1,6 +1,7 @@
 /** Creates a demo owner with sample apartments on first start (empty database). Login: demo@soggiorno.test / demo1234 */
 import bcrypt from "bcryptjs";
 import { db, token, encrypt } from "./db.js";
+import { cfg } from "./config.js";
 import { DEFAULT_STEPS } from "./jobs/reminders.js";
 import fs from "node:fs";
 import { TOWN, cleanListing } from "./listing.js";
@@ -23,8 +24,8 @@ export function seedIfEmpty() {
   B.run(st1, "A. Novak", "novak@example.com", d(-9), d(-4), 2, token(), "filed");
   B.run(st2, "S. Dupont", "dupont@example.com", d(-3), d(1), 1, token(), "confirmed");
   const T = db.prepare("INSERT INTO tenants (apartment_id,name,email,phone,since,token) VALUES (?,?,?,?,?,?)");
-  T.run(lt1, "Elena Conti", "elena.conti@example.it", "+39 333 0000000", "2025-03-01", token());
-  T.run(lt2, "P. Bianchi", "p.bianchi@example.it", "", "2024-09-01", token());
+  T.run(lt1, "Elena Conti", "elena.conti@example.com", "+39 333 0000000", "2025-03-01", token());
+  T.run(lt2, "P. Bianchi", "p.bianchi@example.com", "", "2024-09-01", token());
   const p = new Date().toISOString().slice(0, 7);
   const prev = new Date(new Date().setMonth(new Date().getMonth() - 1)).toISOString().slice(0, 7);
   db.prepare("INSERT INTO invoices (tenant_id,period,amount,due_date,status,paid_at,paid_via) VALUES (1,?,970,?,'paid',?,'bank transfer')").run(prev, prev + "-05", prev + "-03T10:00:00Z");
@@ -38,7 +39,7 @@ export function seedIfEmpty() {
   const demoRecipe = fs.readFileSync(new URL("../recipes/demo-portal.json", import.meta.url), "utf8");
   db.prepare("INSERT INTO portals (owner_id,type,name,url,mode,recipe,credentials_enc) VALUES (?,?,?,?,?,?,?)").run(o, "comune", "Comune di Esempio · demo portal", "http://localhost:3000/demo-portal", "recipe", demoRecipe, encrypt({ user: "demo", password: "demo" }));
   seedLevanto(o); markLevanto();
-  console.log("Seeded demo data. Login: demo@soggiorno.test / demo1234");
+  console.log(cfg.demoLogin ? "Seeded demo data. Login: demo@soggiorno.test / demo1234" : "Seeded demo data. The demo account cannot log in on this installation (DEMO_LOGIN).");
 }
 if (process.argv[1] && process.argv[1].endsWith("seed.js")) seedIfEmpty();
 

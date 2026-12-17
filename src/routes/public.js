@@ -13,7 +13,8 @@ import { takenRanges, todayInTown } from "../calendar.js";
 
 const r = Router();
 /** Rows with the box ticked; notShownBecause() then decides which of them are public (short-term, in the town, with a CIN). */
-const TICKED = "SELECT a.*, o.email owner_email, (o.email = ?) AS sample FROM apartments a JOIN owners o ON o.id=a.owner_id WHERE a.listed=1";
+// sample: a row of the demo account; hosts: a row of the account that took the hosts' apartments over (src/adopt.js)
+const TICKED = "SELECT a.*, o.email owner_email, (o.email = ?) AS sample, (o.id = (SELECT CAST(value AS INTEGER) FROM meta WHERE key='levanto-hosts')) AS hosts FROM apartments a JOIN owners o ON o.id=a.owner_id WHERE a.listed=1";
 export const listedApartments = () => db.prepare(`${TICKED} ORDER BY a.id`).all(SAMPLE_OWNER).filter(a => !notShownBecause(a));
 /** At most this many unanswered requests of one day are kept per apartment: a cap against floods, far above real demand. */
 export const DAILY_CAP = 40;

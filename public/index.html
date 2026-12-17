@@ -86,12 +86,12 @@
       <p class="muted" style="margin-top:6px" data-i18n="Login tagline">Check-ins, tourist tax and rent for Italian rentals.</p>
     </div>
     <form id="loginForm" onsubmit="doLogin(event)">
-      <label><span data-i18n="E-mail">E-mail</span><input id="lEmail" type="email" required autocomplete="username" value="demo@soggiorno.test"></label>
-      <label><span data-i18n="Password">Password</span><input id="lPass" type="password" required autocomplete="current-password" value="demo1234"></label>
+      <label><span data-i18n="E-mail">E-mail</span><input id="lEmail" type="email" required autocomplete="username"></label>
+      <label><span data-i18n="Password">Password</span><input id="lPass" type="password" required autocomplete="current-password"></label>
       <button class="btn lg" style="margin-top:4px" data-i18n="Sign in">Sign in</button>
       <p class="err" id="lErr"></p>
     </form>
-    <div class="links"><button class="back" onclick="showRegister()" data-i18n="Create a host account">Create a host account</button><button class="back" onclick="showForgot()" data-i18n="Forgot password?">Forgot password?</button></div>
+    <div class="links"><button class="back" id="lNew" onclick="showRegister()" data-i18n="Create a host account">Create a host account</button><button class="back" onclick="showForgot()" data-i18n="Forgot password?">Forgot password?</button></div>
     <p class="muted" style="font-size:12.5px"><span data-i18n="Tenants:">Tenants:</span> <a href="/tenant-login" data-i18n="tenant login">tenant login</a>. <span data-i18n="Guests use the link in their check-in e-mail.">Guests use the link in their check-in e-mail.</span></p>
     <div class="foot"><a href="/" data-i18n="Levanto page">Levanto page</a><a href="/legal/privacy-guest.html" data-i18n="Privacy">Privacy</a><span>Soggiorno 0.4.4</span><nav class="seg langs" aria-label="Language" style="margin-left:auto"></nav></div>
   </div>

@@ -34,7 +34,7 @@ export async function runReminders({ ownerId = null, dryRun = false } = {}) {
     LEFT JOIN reminder_settings rs ON rs.owner_id=a.owner_id
     WHERE i.status='overdue' ${ownerId ? "AND a.owner_id=" + (+ownerId) : ""}`).all();
   const sent = [];
-  for (const r of rows) {
+  for (const r of rows) try {
     if (r.enabled === 0) continue;
     const steps = r.steps_json ? JSON.parse(r.steps_json) : DEFAULT_STEPS;
     const daysLate = Math.floor((Date.parse(today()) - Date.parse(r.due_date)) / 864e5);
@@ -51,13 +51,14 @@ export async function runReminders({ ownerId = null, dryRun = false } = {}) {
       if (!dryRun) {
         if (r.email) await sendMail({ ownerId: r.owner_id, to: r.email, subject: `Rent reminder – ${r.apt}, ${r.period}`, text });
         if (s.channel.includes("sms") && r.phone) await sendSms({ ownerId: r.owner_id, to: r.phone, text: `Rent for ${r.apt} (${eur(r.amount)}) is overdue. Pay: ${cfg.baseUrl}/t/${r.token}` });
-        await sendMail({ ownerId: r.owner_id, to: r.owner_email, subject: `Copy: reminder ${i + 1} sent to ${r.tenant}`, text });
       }
       db.prepare("INSERT INTO reminders (invoice_id, step, channel) VALUES (?,?,?)").run(r.id, i + 1, s.channel);
       sent.push({ invoice: r.id, step: i + 1 });
+      // the host's copy comes after the step is recorded: if it cannot be delivered, the tenant is not reminded again tomorrow
+      if (!dryRun) await sendMail({ ownerId: r.owner_id, to: r.owner_email, subject: `Copy: reminder ${i + 1} sent to ${r.tenant}`, text });
       break; // one step per run
     }
-  }
+  } catch (e) { console.error(`[reminders] invoice ${r.id}: ${e.message}`); } // one refused address must not stop the others, nor the clean-up below
   purgeIdScans();
   return sent;
 }

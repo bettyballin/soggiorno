@@ -1,22 +1,22 @@
 import { Router } from "express";
 import multer from "multer";
-import path from "node:path";
 import fs from "node:fs";
 import crypto from "node:crypto";
 import { db, nights } from "../db.js";
 import { cfg } from "../config.js";
-import { checkoutUrl } from "../integrations/stripe.js";
+import { checkoutUrl, payOnline, PAY_OFF } from "../integrations/stripe.js";
 import { parseMrz } from "../mrz.js";
 import { aiStatus, extractIdDocument, warmUp } from "../integrations/ai.js";
 import { readMrz } from "../integrations/ocr.js";
 import { sendMail } from "../integrations/email.js";
+import { acceptUpload, storedName } from "../uploads.js";
 import { taxBreakdown, rulesOf } from "../tax.js";
 
 const r = Router();
 const upload = multer({
-  storage: multer.diskStorage({ destination: cfg.uploadDir, filename: (_, f, cb) => cb(null, crypto.randomBytes(12).toString("hex") + path.extname(f.originalname).toLowerCase()) }),
+  storage: multer.diskStorage({ destination: cfg.uploadDir, filename: storedName }),
   limits: { fileSize: 15 * 1024 * 1024 },
-  fileFilter: (_, f, cb) => cb(null, /^(image\/|application\/pdf)/.test(f.mimetype)),
+  fileFilter: acceptUpload,
 });
 
 const load = token => db.prepare("SELECT b.*, a.name apt_name, a.city, a.address, a.photo, a.checkin, a.checkout, a.access_notes, a.tax_per_night, a.tax_min_age, a.tax_rules, a.id apt_id, o.name owner_name, o.email owner_email FROM bookings b JOIN apartments a ON a.id=b.apartment_id JOIN owners o ON o.id=a.owner_id WHERE b.token=?").get(token);
@@ -28,7 +28,7 @@ r.get("/:token", async (req, res) => {
   const { access_notes, owner_email, ...pub } = b;
   res.json({ ...pub, access_notes: b.id_verified ? access_notes : null, nights: nights(b.from_date, b.to_date), tax: taxBreakdown(b, b, db.prepare("SELECT * FROM guests WHERE booking_id=?").all(b.id)),
     exemptions: rulesOf(b).exemptions, guests, documents: db.prepare("SELECT id,kind,original_name,uploaded_at FROM documents WHERE booking_id=?").all(b.id),
-    videoUrl: b.video_room ? `${cfg.videoBase}/${b.video_room}` : null, ai: ai.enabled && ai.ok, aiLocal: ai.local, deleteAfterDays: cfg.idRetentionDays });
+    videoUrl: b.video_room ? `${cfg.videoBase}/${b.video_room}` : null, ai: ai.enabled && ai.ok, aiLocal: ai.local, deleteAfterDays: cfg.idRetentionDays, payOnline });
 });
 
 r.put("/:token/times", (req, res) => {
@@ -95,6 +95,7 @@ r.post("/:token/pay", async (req, res) => {
   const b = req.booking; const amount = taxBreakdown(b, b, db.prepare("SELECT * FROM guests WHERE booking_id=?").all(b.id)).total;
   if (b.tax_paid) return res.json({ paid: true });
   if (amount <= 0) return res.json({ paid: false, amount: 0 });
+  if (!payOnline) return res.status(503).json({ error: PAY_OFF });
   const url = await checkoutUrl({ kind: "booking", id: b.id, amount, description: `Tourist tax ${b.apt_name} ${b.from_date}–${b.to_date}`, email: b.email, returnTo: `${cfg.baseUrl}/g/${b.token}` });
   res.json({ url });
 });

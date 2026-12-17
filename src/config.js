@@ -47,11 +47,27 @@ export const cfg = {
   // Town start page: are booking requests to the sample apartments of the demo account stored? They land in an account
   // whose password is public, so the default is yes only on a local installation. DEMO_REQUESTS=true|false overrides it.
   demoRequests: env("DEMO_REQUESTS", ""),
+  // The demo account (seed.js) has a password that everybody knows. May it log in? Like the requests above, the default
+  // is yes only on a local installation; DEMO_LOGIN=true|false overrides it. Where it is off, the account and its
+  // sample apartments stay as they are and nobody gets into it (routes/auth.js).
+  demoLogin: env("DEMO_LOGIN", ""),
+  // May visitors create host accounts? REGISTRATION=closed on an installation for hosts who already have theirs: every
+  // host can make the app send e-mail (reminders, check-in links), so open registration on a public address with SMTP
+  // set lets strangers send mail through it.
+  registration: !/^(closed|false|off|no|0)$/i.test(env("REGISTRATION", "open")),
   // Town start page: which host accounts may show apartments there. Empty = every host (registration is open, so on
   // a public installation name the accounts): LISTING_HOSTS=anna@example.org,marco@example.org
   listingHosts: env("LISTING_HOSTS", "").split(/[\s,;]+/).map(canonicalEmail).filter(Boolean),
 };
-cfg.demoRequests = cfg.demoRequests ? cfg.demoRequests === "true" : /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/.test(cfg.baseUrl);
+/** A local installation: BASE_URL is this computer. Everything else can be reached by people who know the demo password. */
+const local = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/.test(cfg.baseUrl);
+cfg.demoRequests = cfg.demoRequests ? cfg.demoRequests === "true" : local;
+cfg.demoLogin = cfg.demoLogin ? cfg.demoLogin === "true" : local;
+// What only makes sense on one's own computer is tied to this: the pretend checkout that marks things paid without
+// a payment (routes/pay.js) and the practice portal (routes/demoPortal.js).
+cfg.local = local;
+/** Is APP_SECRET missing or one of the values printed in this repository? Then anybody can sign a login cookie. */
+cfg.publicSecret = ["change-me-in-production-please", "change-me-to-a-long-random-string"].includes(cfg.appSecret);
 
 export const mocks = {
   stripe: !cfg.stripeSecret,

@@ -1,0 +1,16 @@
+# Lets the other stack's Caddy also serve Soggiorno. join-caddy.sh copies this file into that stack's folder as
+# docker-compose.override.yml, which Compose reads on its own, and fills in the two values in capitals.
+# To undo: delete that copy and run "docker compose up -d --force-recreate caddy" in that folder.
+services:
+  caddy:
+    environment:
+      SOGGIORNO_DOMAIN: SOGGIORNO_DOMAIN_HERE
+    volumes:
+      # Compose merges volumes by the path inside the container: this entry takes the place of the stack's own mount
+      # of its Caddyfile, which is mounted beside it and imported by the new one.
+      - SOGGIORNO_HOME_HERE/edge/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./Caddyfile:/etc/caddy/other.Caddyfile:ro
+    networks: [default, soggiorno_edge]
+networks:
+  soggiorno_edge:
+    external: true

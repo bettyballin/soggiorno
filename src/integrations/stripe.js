@@ -3,6 +3,9 @@ import { cfg, mocks } from "../config.js";
 import { db, nowIso } from "../db.js";
 
 export const stripe = mocks.stripe ? null : new Stripe(cfg.stripeSecret);
+/** Can guests and tenants pay online here? With a Stripe key, or with the pretend checkout of a local installation. */
+export const payOnline = !!stripe || cfg.local;
+export const PAY_OFF = "online payment is not set up on this installation";
 
 /**
  * One-off Checkout for an invoice (rent) or a booking (tourist tax).
@@ -33,7 +36,7 @@ export async function setupAutopayUrl({ tenant, returnTo }) {
 }
 /** Autopay step 2: charge a saved payment method off-session. Returns 'paid' | 'requires_action' | 'failed' */
 export async function chargeInvoiceOffSession(inv, tenant) {
-  if (!stripe) { markPaid("invoice", inv.id, "autopay-mock"); return "paid"; }
+  if (!stripe) { if (!cfg.local) return "failed"; markPaid("invoice", inv.id, "autopay-mock"); return "paid"; }
   if (!tenant.stripe_customer_id || !tenant.stripe_payment_method) return "failed";
   try {
     const pi = await stripe.paymentIntents.create({
