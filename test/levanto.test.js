@@ -1101,6 +1101,20 @@ test("the pictures of the gallery are there, stay light, load nothing from elsew
   assert.match(section, /<h2 class="sr-only" id="art-h" data-i18n="art_eyebrow">/);
 });
 
+test("why Levanto: eight reasons in order, and photographs whose words come from the dictionary", () => {
+  const block = html.slice(html.indexOf('<section class="sec" id="why"'), html.indexOf('<div class="journey" id="coast">'));
+  const list = block.slice(block.indexOf('<ol class="why-list"'), block.indexOf("</ol>"));
+  assert.ok(block.length > 0 && list.length > 0, "the list of reasons is in the block, before the map");
+  // eight, in order, each a title and a text from the dictionary: the list's CSS counts four to a column (.why-list in levanto.css)
+  assert.deepEqual([...list.matchAll(/data-i18n="([^"]+)"/g)].map(m => m[1]), [1, 2, 3, 4, 5, 6, 7, 8].flatMap(n => [`r${n}_t`, `r${n}_p`]));
+  assert.equal((list.match(/<li\b/g) || []).length, 8, "nothing else in the list");
+  // every photograph is a file of this site with a description from the dictionary, every caption comes from the dictionary
+  const imgs = [...block.matchAll(/<img src="(\/img\/levanto\/[\w/.-]+)"[^>]*\sdata-i18n-attr="alt:why_\w+_alt"/g)];
+  assert.ok(imgs.length >= 1 && imgs.length === (block.match(/<img\b/g) || []).length, "no picture without a description from the dictionary");
+  assert.equal((block.match(/<figcaption\b[^>]*\sdata-i18n="why_\w+_cap"/g) || []).length, (block.match(/<figcaption\b/g) || []).length, "no caption outside the dictionary");
+  for (const [, src] of imgs) assert.ok(fs.existsSync("public" + src), src + " is missing");
+});
+
 test("the map of the coast: light pictures in three sizes, the stops in the picture and in order, its sources named, the airports by distance", () => {
   const css = fs.readFileSync("public/levanto.css", "utf8");
   const block = html.slice(html.indexOf('<div class="journey" id="coast">'), html.indexOf('<div class="routes" id="routes">'));
