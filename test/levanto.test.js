@@ -1076,13 +1076,13 @@ test("booking: the form sends the visitor to the hosts' booking page with the da
   assert.ok(!/<form\b[^>]*\saction=/.test(html), "no form posts anywhere by itself");
 });
 
-test("the pictures of the gallery are there, stay light, load nothing from elsewhere and are described in every language", () => {
-  // any number of pictures, drawn or photographed (SVG, JPEG, PNG or WebP), so that they can be replaced: README, "Pictures"
-  const figures = html.match(/<figure class="poster">/g) || [];
-  const pictures = [...html.matchAll(/<img src="(\/img\/levanto\/art\/[\w.-]+\.(svg|jpe?g|png|webp))"[^>]*\sdata-i18n-attr="alt:(art(\d+)_alt)"/g)];
-  assert.ok(pictures.length >= 1 && pictures.length === figures.length, "every picture of the gallery has a file of a known type and a description");
+test("the pictures of the reasons are there, stay light, load nothing from elsewhere and are described in every language", () => {
+  // one picture per reason, drawn or photographed (SVG, JPEG, PNG or WebP), so that they can be replaced: README, "The reasons"
+  const block = html.slice(html.indexOf('<section class="sec" id="why"'), html.indexOf('<div class="journey" id="coast">'));
+  const pictures = [...block.matchAll(/<figure class="why-fig"><img src="(\/img\/levanto\/[\w/.-]+\.(svg|jpe?g|png|webp))"[^>]*\sdata-i18n-attr="alt:(why_r(\d)_alt)"/g)];
+  assert.deepEqual(pictures.map(p => p[4]), ["1", "2", "3", "4", "5", "6", "7", "8"], "one picture per reason, in order");
   assert.equal(new Set(pictures.map(p => p[1])).size, pictures.length, "different pictures");
-  for (const [, src, type, key, n] of pictures) {
+  for (const [, src, type, key] of pictures) {
     assert.ok(fs.existsSync("public" + src), src + " is missing");
     const data = fs.readFileSync("public" + src);
     assert.ok(data.length <= 500 * 1024, src + " is larger than 500 KB: make it smaller, so that the page stays fast on a phone");
@@ -1094,11 +1094,9 @@ test("the pictures of the gallery are there, stay light, load nothing from elsew
     }
     for (const l of ["en", "it", "de", "fr"]) assert.ok(T[l][key] && T[l][key].trim().length > 3, `${l}.${key}`);
   }
-  // the pictures speak for themselves: no captions and no other words in the section, only its name for screen readers
-  const section = html.slice(html.indexOf('<section class="art" id="pictures"'), html.indexOf("</section>", html.indexOf('id="pictures"')));
-  assert.ok(section.length > 0 && !/<figcaption|<p\b/.test(section), "the gallery has no captions");
-  assert.deepEqual([...section.matchAll(/data-i18n="([^"]+)"/g)].map(m => m[1]), ["art_eyebrow"]);
-  assert.match(section, /<h2 class="sr-only" id="art-h" data-i18n="art_eyebrow">/);
+  // the strip of pictures that stood below the map is gone, with its words
+  assert.ok(!/id="pictures"|class="gallery"/.test(html));
+  for (const l of ["en", "it", "de", "fr"]) assert.ok(!Object.keys(T[l]).some(k => /^art\d*_|^why_(road|pines)_/.test(k)), l);
 });
 
 test("why Levanto: eight reasons in order, and photographs whose words come from the dictionary", () => {

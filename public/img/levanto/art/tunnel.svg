@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1000" role="img" aria-labelledby="t">
+<title id="t">Inside an old railway tunnel by the sea, now a cycle path: lamps along the vaulted walls, the asphalt path with a dashed line, two cyclists riding towards the bright opening, and beyond it the blue sea and a green headland.</title>
+<defs>
+<linearGradient id="tu-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9cc6e6"/><stop offset="1" stop-color="#e8f1f4"/></linearGradient>
+<linearGradient id="tu-sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3f7fa8"/><stop offset="1" stop-color="#2a5f86"/></linearGradient>
+<linearGradient id="tu-floor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b9ab98"/><stop offset=".25" stop-color="#7c6f62"/><stop offset="1" stop-color="#4c433b"/></linearGradient>
+<radialGradient id="tu-glow"><stop offset="0" stop-color="#ffe3a6" stop-opacity=".75"/><stop offset="1" stop-color="#ffe3a6" stop-opacity="0"/></radialGradient>
+<radialGradient id="tu-day" cx=".5" cy=".55" r=".5"><stop offset="0" stop-color="#fff6e0" stop-opacity=".55"/><stop offset="1" stop-color="#fff6e0" stop-opacity="0"/></radialGradient>
+</defs>
+<rect width="800" height="1000" fill="url(#tu-sky)"/>
+<path fill="#cfe0e8" d="M0,520C120,505 220,500 300,506C360,510 420,498 470,490L470,560H0Z"/>
+<path fill="#5f8f5c" d="M430,560C450,520 470,470 505,452C530,440 552,446 575,470C600,496 620,530 640,560Z"/>
+<path fill="#4b7a4b" d="M470,560C490,530 512,505 540,500C566,496 590,520 612,560Z"/>
+<rect y="556" width="800" height="444" fill="url(#tu-sea)"/>
+<g stroke="#e9f3f8" stroke-linecap="round" stroke-width="2.4" opacity=".75"><path d="M330,585H362M392,600H436M350,618H372M430,632H470M310,640H330"/></g>
+<path fill="#ffffff" d="M372,566l10,-26l2,26z"/><path fill="#c95f4a" d="M366,567h22l-3,5h-16z"/>
+<path fill="#3a312b" fill-rule="evenodd" d="M-62,1044V372A462,462 0 0 1 862,372V1044ZM59,912V416A341,341 0 0 1 741,416V912Z"/>
+<path fill="#4a3f36" fill-rule="evenodd" d="M59,912V416A341,341 0 0 1 741,416V912ZM141.5,822V446A258.5,258.5 0 0 1 658.5,446V822Z"/>
+<path fill="#5b4d41" fill-rule="evenodd" d="M141.5,822V446A258.5,258.5 0 0 1 658.5,446V822ZM196.5,762V466A203.5,203.5 0 0 1 603.5,466V762Z"/>
+<path fill="#54473c" fill-rule="evenodd" d="M196.5,762V466A203.5,203.5 0 0 1 603.5,466V762ZM235,720V480A165,165 0 0 1 565,480V720Z"/>
+<path fill="#685849" fill-rule="evenodd" d="M235,720V480A165,165 0 0 1 565,480V720ZM261.4,691.2V489.6A138.6,138.6 0 0 1 538.6,489.6V691.2Z"/>
+<path fill="#5f5144" fill-rule="evenodd" d="M261.4,691.2V489.6A138.6,138.6 0 0 1 538.6,489.6V691.2ZM279,672V496A121,121 0 0 1 521,496V672Z"/>
+<path fill="#74624f" fill-rule="evenodd" d="M279,672V496A121,121 0 0 1 521,496V672ZM290,660V500A110,110 0 0 1 510,500V660Z"/>
+<ellipse cx="400" cy="600" rx="230" ry="190" fill="url(#tu-day)"/>
+<path fill="url(#tu-floor)" d="M290,660H510L862,1044H-62Z"/>
+<path stroke="#d8cbb6" stroke-width="1.5" fill="none" opacity=".55" d="M305.4,660L2.7,1044"/>
+<path stroke="#d8cbb6" stroke-width="1.5" fill="none" opacity=".55" d="M494.6,660L797.3,1044"/>
+<path stroke="#efe6cf" stroke-linecap="butt" fill="none" d="M400,666L400,683.6M400,706.3L400,729.6M400,759.5L400,790.3M400,829.8L400,870.4M400,922.5L400,976.1" stroke-width="5" opacity=".85" transform="translate(0,0)"/>
+<circle cx="76.1" cy="385" r="68.2" fill="url(#tu-glow)"/><rect x="65.2" y="378.8" width="21.7" height="12.4" rx="6.2" fill="#ffe7b0"/>
+<circle cx="723.9" cy="385" r="68.2" fill="url(#tu-glow)"/><rect x="713.1" y="378.8" width="21.7" height="12.4" rx="6.2" fill="#ffe7b0"/>
+<circle cx="154.4" cy="422.5" r="51.7" fill="url(#tu-glow)"/><rect x="146.2" y="417.8" width="16.5" height="9.4" rx="4.7" fill="#ffe7b0"/>
+<circle cx="645.6" cy="422.5" r="51.7" fill="url(#tu-glow)"/><rect x="637.3" y="417.8" width="16.5" height="9.4" rx="4.7" fill="#ffe7b0"/>
+<circle cx="206.7" cy="447.5" r="40.7" fill="url(#tu-glow)"/><rect x="200.2" y="443.8" width="13" height="7.4" rx="3.7" fill="#ffe7b0"/>
+<circle cx="593.3" cy="447.5" r="40.7" fill="url(#tu-glow)"/><rect x="586.8" y="443.8" width="13" height="7.4" rx="3.7" fill="#ffe7b0"/>
+<circle cx="243.3" cy="465" r="33" fill="url(#tu-glow)"/><rect x="238" y="462" width="10.5" height="6" rx="3" fill="#ffe7b0"/>
+<circle cx="556.8" cy="465" r="33" fill="url(#tu-glow)"/><rect x="551.5" y="462" width="10.5" height="6" rx="3" fill="#ffe7b0"/>
+<circle cx="268.3" cy="477" r="27.7" fill="url(#tu-glow)"/><rect x="263.9" y="474.5" width="8.8" height="5" rx="2.5" fill="#ffe7b0"/>
+<circle cx="531.7" cy="477" r="27.7" fill="url(#tu-glow)"/><rect x="527.3" y="474.5" width="8.8" height="5" rx="2.5" fill="#ffe7b0"/>
+<g fill="#3b342f" stroke="#3b342f" stroke-linecap="round" stroke-linejoin="round">
+<ellipse cx="372" cy="665.5" rx="3.1" ry="10.5" stroke="none"/>
+<path stroke-width="3.1" fill="none" d="M368.9,648.7L369.5,662.4M375.1,648.7L373.9,667.3"/>
+<path stroke="none" d="M366.4,648.7C364.6,638.8 363.3,631.4 363.9,626.4H380.1C380.7,631.4 379.4,638.8 377.6,648.7Z"/>
+<path stroke-width="2.5" fill="none" d="M364.6,628.9L360.2,640M379.4,628.9L383.8,640"/>
+<path stroke-width="1.6" fill="none" d="M359.6,640.7H384.4"/>
+<circle cx="372" cy="620.8" r="5.6" stroke="none"/>
+</g>
+<g fill="#2e2824" stroke="#2e2824" stroke-linecap="round" stroke-linejoin="round">
+<ellipse cx="432" cy="768.2" rx="6.4" ry="21.8" stroke="none"/>
+<path stroke-width="6.4" fill="none" d="M425.6,733.7L426.9,761.8M438.4,733.7L435.8,772.1"/>
+<path stroke="none" d="M420.5,733.7C416.6,713.2 414.1,697.8 415.4,687.6H448.6C449.9,697.8 447.4,713.2 443.5,733.7Z"/>
+<path stroke-width="5.1" fill="none" d="M416.6,692.7L407.7,715.8M447.4,692.7L456.3,715.8"/>
+<path stroke-width="3.3" fill="none" d="M406.4,717H457.6"/>
+<circle cx="432" cy="676.1" r="11.5" stroke="none"/>
+</g>
+</svg>

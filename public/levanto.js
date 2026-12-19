@@ -926,7 +926,6 @@
         for (const en of entries) if (en.isIntersecting) links.forEach((a, id) => { const on = id === en.target.id; a.classList.toggle("on", on); if (on) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current"); });
       }, { rootMargin: "-40% 0px -55% 0px" });
       links.forEach((_, id) => { const s = $(id); if (s) io.observe(s); });
-      const pictures = $("pictures"); if (pictures) io.observe(pictures); // no link of its own: while it is in view, no link is marked
       const hero = $("top"); if (hero) new IntersectionObserver(es => { if (es[0].isIntersecting) links.forEach(a => { a.classList.remove("on"); a.removeAttribute("aria-current"); }); }, { rootMargin: "-40% 0px -55% 0px" }).observe(hero);
     }
 
