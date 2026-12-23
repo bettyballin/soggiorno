@@ -17,10 +17,10 @@ html.still{scroll-behavior:auto}
   --line:#dbe2df; --line2:#e8edeb; --ctrl:#84908d;
   --accent:var(--deep); --accent-hover:#2e4b56; --accent-soft:#dde7e9;
   --font:"Manrope",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
-  /* the serif belongs to the logo: "6venti" and nothing else */
-  --serif:"Iowan Old Style","Palatino Linotype",Palatino,"URW Palladio L",P052,"Book Antiqua",Georgia,serif;
   --shadow:none; --shadow2:none;
   --max:1200px; --wide:1440px; --pad:28px;
+  /* one way of moving for the whole page: off at once, then a long, soft landing */
+  --glide:cubic-bezier(.16,1,.3,1);
   /* the waves, as masks, each one wave length wide (1440), so that they can repeat: three strands of varying width with
      the photograph showing between them, and the body of water below, which is also the edge of a coloured section */
   --strands:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 110' preserveAspectRatio='none'%3E%3Cpath d='M0 21.8C40 24.3 80 25 120 24.6C160 24.1 200 22.9 240 22C280 21.1 320 20.4 360 19.2C400 18.1 440 16.2 480 14C520 11.8 560 9.4 600 9C640 8.5 680 10.4 720 14.2C760 18 800 23.5 840 27C880 30.6 920 31.8 960 29.6C1000 27.4 1040 21.9 1080 16.8C1120 11.6 1160 7.3 1200 6.4C1240 5.5 1280 7.9 1320 11.4C1360 15 1400 19.3 1440 21.8L1440 29.3C1400 27.4 1360 23.4 1320 19.3C1280 15.2 1240 11.4 1200 11.1C1160 10.7 1120 14 1080 19.3C1040 24.5 1000 31.3 960 35C920 38.8 880 39.3 840 36.3C800 33.3 760 27.3 720 22.4C680 17.5 640 14 600 13.6C560 13.1 520 15.4 480 18C440 20.7 400 23.4 360 25C320 26.6 280 27.3 240 28.1C200 28.9 160 29.9 120 30.6C80 31.2 40 31.3 0 29.3ZM0 42.8C40 43.5 80 42.7 120 42.2C160 41.7 200 41.5 240 41.2C280 40.8 320 39.8 360 37.5C400 35.1 440 31.4 480 28.6C520 25.8 560 24.5 600 26.5C640 28.6 680 34.1 720 39.7C760 45.4 800 50.6 840 51.7C880 52.8 920 49.6 960 44.3C1000 38.9 1040 32 1080 28C1120 24 1160 23.3 1200 25.5C1240 27.7 1280 32.4 1320 36C1360 39.7 1400 42.1 1440 42.8L1440 51C1400 51.3 1360 50.7 1320 48.1C1280 45.5 1240 41 1200 37.7C1160 34.3 1120 32.5 1080 34.5C1040 36.6 1000 42.3 960 48.3C920 54.2 880 59.7 840 60.8C800 61.9 760 58.5 720 53.1C680 47.7 640 40.9 600 37.3C560 33.6 520 33.3 480 35.6C440 37.9 400 42.3 360 45.3C320 48.4 280 50.1 240 50.3C200 50.6 160 50 120 50C80 50 40 50.8 0 51ZM0 64.3C40 64.1 80 63.9 120 64.2C160 64.4 200 64.9 240 63.9C280 62.9 320 60.1 360 56.8C400 53.4 440 49.7 480 48.8C520 48 560 50.4 600 55C640 59.7 680 66.3 720 70.2C760 74.2 800 75.1 840 72.3C880 69.5 920 63.2 960 58C1000 52.8 1040 49 1080 48.7C1120 48.4 1160 51.3 1200 54.7C1240 58.1 1280 61.5 1320 63.1C1360 64.7 1400 64.6 1440 64.3L1440 75.9C1400 75.7 1360 76.1 1320 75.7C1280 75.3 1240 73.9 1200 71.6C1160 69.3 1120 66.3 1080 65.1C1040 63.9 1000 64.7 960 67.7C920 70.8 880 75.8 840 79.4C800 83.1 760 84.9 720 83.5C680 82.1 640 77.6 600 73.2C560 68.8 520 65 480 64C440 63 400 64.8 360 67.6C320 70.3 280 73.6 240 75.3C200 77.1 160 77.3 120 77C80 76.6 40 76 0 75.9Z'/%3E%3C/svg%3E");
@@ -35,24 +35,43 @@ html.still{scroll-behavior:auto}
 .lv summary:focus-visible{outline:2px solid var(--deep);outline-offset:4px}
 
 /* ---------- top bar ---------- */
-.top{position:sticky;top:0;z-index:20;background:rgba(255,255,255,.94);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border-bottom:1px solid transparent;transition:border-color .2s}
+.top{position:sticky;top:0;z-index:20;background:rgba(255,255,255,.94);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border-bottom:1px solid transparent}
 .top.scrolled{border-bottom-color:var(--line)}
 .top .in{max-width:var(--wide);margin:0 auto;padding:11px var(--pad);display:flex;align-items:center;gap:28px}
-/* the name: the compass star on its sea-blue disc, "6venti" in the serif (the 6 in the blue of the disc, --badge) and the place in small spaced capitals below */
+/* on the start page the bar lies on the photograph: clear, with white letters, until the page has moved past it (levanto.js sets
+   .scrolled). Without a script nothing would turn it white again: there it is white from the start, and stands above the photograph */
+.top{transition:background-color .5s,border-color .5s}
+@media (scripting:enabled){
+  .hero{margin-top:-66px} /* (the photograph begins under the bar, which is 63 to 65 px high) */
+  .top.over:not(.live){position:relative} /* (should the script not arrive, the clear bar stays with the photograph instead of travelling over the page) */
+  .top.over::before{content:"";position:absolute;z-index:-1;inset:0 0 -64px;pointer-events:none;background:linear-gradient(rgba(7,22,36,.64),rgba(7,22,36,.57) 38%,rgba(7,22,36,.2) 74%,rgba(7,22,36,0));transition:opacity .5s}
+  .top.over:is(.scrolled,:has(.mainnav.open))::before{opacity:0}
+  .top.over:not(.scrolled,:has(.mainnav.open)){background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none}
+  .top.over:not(.scrolled,:has(.mainnav.open)) :is(.brand,.wm b,.place,.langs a,.langs a[aria-current="true"],.btn.ghost){color:var(--paper)}
+  .top.over:not(.scrolled,:has(.mainnav.open)) .brand svg{fill:transparent;stroke:var(--paper)} /* (on the photograph the disc is a ring) */
+  .top.over:not(.scrolled,:has(.mainnav.open)) .btn{border-color:rgba(255,255,255,.72)}
+  .top.over:not(.scrolled,:has(.mainnav.open)) .langs a[aria-current="true"]{border-bottom-color:var(--paper)}
+  .top.over:not(.scrolled,:has(.mainnav.open)) :focus-visible{outline-color:var(--paper)}
+}
+@media (scripting:enabled) and (min-width:1011px){.top.over:not(.scrolled,:has(.mainnav.open)) .mainnav a{color:var(--paper)}}
+/* the name: the compass star rising from the page's own waves, white on its sea-blue disc (--badge), "6venti" in the page's
+   letters (the 6 in the blue of the disc) and the place in small spaced capitals below. The svg gives its colours to the
+   two symbols it is made of: fill and stroke to the disc, color to the star and the water */
 .lv .brand{display:grid;grid-template-columns:auto auto;grid-template-rows:auto auto;gap:1px 10px;align-items:center;padding:0;flex:0 0 auto;color:var(--night);text-decoration:none}
 .lv .brand:hover{text-decoration:none}
-.lv .brand svg{grid-row:1/3;display:block}
-/* the needle: while the page moves the compass turns with it (levanto.js), and comes to rest pointing north again */
-.top .brand svg{transition:rotate 1.3s cubic-bezier(.25,1.9,.4,1)}
-.lv .brand .wm{font-family:var(--serif);font-size:25px;font-weight:400;line-height:.95;letter-spacing:.01em;align-self:end}
-.lv .brand .wm b{font-weight:400;color:var(--badge)}
-.lv .brand .place{font-size:9.5px;font-weight:500;letter-spacing:.24em;text-transform:uppercase;color:var(--night);line-height:1.3;align-self:start;white-space:nowrap}
-.fbrand .brand .wm{font-size:30px}
+.lv .brand svg{grid-row:1/3;display:block;overflow:visible;color:var(--paper);fill:var(--badge);stroke:transparent;stroke-width:1.9}
+.top .brand svg{transition:fill .5s,stroke .5s}
+/* the needle: while the page moves the star turns with it over a sea that stays level (levanto.js), and comes to rest pointing north again */
+.top .brand .star{transform-origin:32px 29.5px;transition:rotate 1.3s cubic-bezier(.25,1.9,.4,1)}
+.lv .brand .wm{font-size:23px;font-weight:700;line-height:.95;letter-spacing:-.045em;align-self:end}
+.lv .brand .wm b{font-weight:inherit;color:var(--badge)}
+.lv .brand .place{font-size:9.5px;font-weight:600;letter-spacing:.2em;text-transform:uppercase;color:var(--night);line-height:1.3;align-self:start;white-space:nowrap}
+.fbrand .brand .wm{font-size:27px}
 .fbrand .brand .place{font-size:10.5px}
 .mainnav{display:flex;justify-content:center;gap:4px;flex:1 1 auto;min-width:0}
-.mainnav a{color:var(--night);font-size:15px;font-weight:600;padding:8px 14px;white-space:nowrap;border-bottom:2px solid transparent}
-.mainnav a:hover{color:var(--badge);text-decoration:none;border-bottom-color:var(--line)}
-.mainnav a.on{color:var(--badge);border-bottom-color:var(--badge)}
+.mainnav a{color:var(--night);font-size:15px;font-weight:600;padding:8px 14px 10px;white-space:nowrap;background:linear-gradient(currentColor,currentColor) 0 100%/0 2px no-repeat;transition:background-size .6s var(--glide),color .3s}
+.mainnav a:hover{color:var(--badge);text-decoration:none;background-size:100% 2px}
+.mainnav a.on{color:var(--badge);background-size:100% 2px}
 .mainnav .nav-book{display:none}
 .top-r{display:flex;align-items:center;gap:12px;flex:0 0 auto;margin-left:auto}
 .lv .langs{gap:2px}
@@ -73,6 +92,10 @@ html.still{scroll-behavior:auto}
 @media (hover:none){.lv .top .btn.ghost:hover{background:transparent;border-color:var(--badge);color:var(--badge)}}
 .lv .btn.big{font-size:17px;padding:16px 30px}
 .lv .btn.big .ic{width:18px;height:18px}
+.lv .btn{transition:background-color .4s,border-color .4s,color .4s,scale .5s var(--glide)}
+.lv .btn .ic{transition:translate .6s var(--glide)}
+.lv .btn:active{scale:.975}
+@media (hover:hover){.lv .btn.big:hover .ic{translate:5px 0}}
 .lv .btn.sm{font-size:14px;padding:8px 18px}
 .lv .btn.ib{width:40px;height:40px;padding:0}
 .lv .btn.lg{font-size:16px;padding:15px 20px}
@@ -82,7 +105,7 @@ html.still{scroll-behavior:auto}
 .ico{position:relative;display:inline-flex;align-items:center;justify-content:center;width:56px;height:56px;flex:0 0 auto;color:var(--sage)}
 .ico .ic{width:46px;height:46px;stroke-width:1.15}
 /* the "+" that opens a text; it turns into a "×" */
-.more{width:28px;height:28px;padding:6px;border:1px solid var(--line);border-radius:50%;color:var(--slate);flex:0 0 auto;transition:transform .25s,background-color .2s,color .2s,border-color .2s}
+.more{width:28px;height:28px;padding:6px;border:1px solid var(--line);border-radius:50%;color:var(--slate);flex:0 0 auto;transition:transform .6s var(--glide),background-color .3s,color .3s,border-color .3s}
 summary:hover > .more{border-color:var(--slate);color:var(--night)}
 details[open] > summary > .more{transform:rotate(45deg);background:var(--night);border-color:var(--night);color:var(--paper)}
 .chip{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;line-height:1.3;padding:6px 12px;border-radius:999px;background:var(--mist);color:var(--ink);white-space:nowrap}
@@ -91,24 +114,42 @@ details[open] > summary > .more{transform:rotate(45deg);background:var(--night);
 .chip.sample{background:var(--night);color:var(--paper)}
 .lv .notice{border:0;border-left:3px solid var(--sage);border-radius:0;background:var(--mist);padding:14px 16px;font-size:15px;color:var(--night)}
 
-/* ---------- hero: the photo from edge to edge, ending in the wave; the name on the white below it ---------- */
-.hero{position:relative;background:var(--paper);text-align:center}
-.hero-art{position:relative;isolation:isolate;overflow:hidden;height:clamp(320px,calc(100svh - 384px),760px);background:var(--ocean)} /* (isolate: the wave lies over the photo and nothing else) */
-.hero-art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:65% 10%;display:block}
-/* The wave is alive: strands and water glide along the photo, each at its own pace. Each is a strip two pages wide
-   with the wave in it twice; it moves by exactly one wave and starts over unseen. */
-.hero-art::before,.hero-art::after{content:"";position:absolute;z-index:1;left:0;bottom:-1px;width:200%;height:clamp(60px,7.6vw,116px);background:var(--paper);pointer-events:none}
-.hero-art::before{-webkit-mask:var(--strands) 0 0/50% 100% repeat-x;mask:var(--strands) 0 0/50% 100% repeat-x;animation:alongH 88s linear infinite}
+/* ---------- hero: the photo fills the window and ends in the wave; the name stands on the dark olive trees ----------
+   The picture lies there twice, one over the other: the bay (.hero-back) and, cut out by a mask, the trees in front of it
+   (.hero-front). At rest the two are the one photograph; when the page opens and when it scrolls they move by different
+   amounts, and the picture gains depth. --sw is the width at which the picture covers the window. */
+.hero{--hh:clamp(440px,100svh,1200px);--ratio:1.7768;--sw:max(100vw,calc(var(--hh)*var(--ratio)));position:relative;background:var(--paper);text-align:center}
+.hero-art{position:relative;isolation:isolate;overflow:hidden;overflow:clip;height:var(--hh);background:linear-gradient(#48678a,#8b9bab 34%,#35586f 42%,#27414a 58%,#17231f)} /* (isolate: the wave lies over the photo and nothing else; the colours of the picture, until it is there) */
+.hero-scene{position:absolute;bottom:0;left:calc((100vw - var(--sw))*.72);width:var(--sw);aspect-ratio:1672/941}
+.hero-back,.hero-front{position:absolute;inset:0;display:block;transform-origin:50% 100%}
+.hero-scene img{display:block;width:100%;height:100%;object-fit:cover}
+.hero-front{-webkit-mask:url("img/levanto/hero-front.webp") 0 0/100% 100% no-repeat;mask:url("img/levanto/hero-front.webp") 0 0/100% 100% no-repeat}
+/* the sailing boat: a small cut-out of it sails on, and a piece of quiet water lies where it was in the photograph */
+.hero-water,.hero-boat{position:absolute;left:21.531%;top:41.658%;width:3.349%;aspect-ratio:56/66;background:url("img/levanto/hero-water.webp") 0 0/100% 100% no-repeat}
+.hero-boat{background-image:url("img/levanto/hero-boat.webp")}
+/* darker where white letters stand, on the trees (the bar brings its own shade) */
+.hero-scene::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,rgba(6,20,19,.5),rgba(6,20,19,.58) 20%,rgba(6,20,19,.5) 34%,rgba(6,20,19,.24) 48%,rgba(6,20,19,0) 62%)}
+/* The wave is white water over the photograph's lower edge, with several strands of thinner water running ahead of it. Both layers are two waves wide and move by one of them:
+   the upper strands a little faster than the water below, as if they ran up a beach. */
+.hero-art::before,.hero-art::after{content:"";position:absolute;z-index:1;left:0;bottom:-1px;width:200%;height:clamp(60px,7.6vw,116px);background:var(--paper);pointer-events:none;clip-path:inset(1px 0 0)} /* (a repeated mask lets its lowest row shine through along its upper edge, as a hairline) */
+.hero-art::before{background:linear-gradient(rgba(255,255,255,.14),rgba(255,255,255,.3) 36%,rgba(255,255,255,.62) 74%);-webkit-mask:var(--strands) 0 0/50% 100% repeat-x;mask:var(--strands) 0 0/50% 100% repeat-x;animation:alongH 88s linear infinite}
 .hero-art::after{-webkit-mask:var(--swell) 0 0/50% 100% repeat-x;mask:var(--swell) 0 0/50% 100% repeat-x;animation:alongH 140s linear infinite}
 @keyframes alongH{to{transform:translateX(-50%)}}
-.hero-in{display:flex;flex-direction:column;align-items:center;gap:22px;max-width:var(--max);margin:0 auto;padding:clamp(18px,1.8vw,28px) var(--pad) 0}
-.hero .eyebrow .ic,.tags .ic{color:var(--coral)}
-.hero h1{display:flex;flex-direction:column;gap:6px;text-wrap:balance}
-.h1-name{font-size:clamp(56px,6.4vw,92px);line-height:1;letter-spacing:-.05em}
-.h1-tag{font-size:clamp(23px,2.7vw,38px);font-weight:400;line-height:1.22;letter-spacing:-.028em}
+@media (max-height:560px){.hero-in .eyebrow{display:none}} /* (it would lie on the bright houses by the beach) */
+.hero-in{position:absolute;z-index:2;left:0;right:0;top:0;height:var(--hh);box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:clamp(12px,2svh,22px);max-width:var(--max);margin:0 auto;padding:80px var(--pad) calc(clamp(60px,7.6vw,116px) + clamp(8px,2.4svh,28px));color:var(--paper)}
+.hero .eyebrow{color:var(--paper)}
+.tags .ic{color:var(--coral)}
+.hero h1{display:flex;flex-direction:column;gap:clamp(6px,1.2svh,14px);color:var(--paper);text-wrap:balance}
+.h1-name{display:block;font-size:clamp(68px,min(10.4vw,18svh),168px);line-height:.98;letter-spacing:-.055em}
+.h1-tag{font-size:clamp(20px,min(2.3vw,4svh),34px);font-weight:500;line-height:1.25;letter-spacing:-.022em}
 .h1-tag::first-letter{text-transform:uppercase}
-.hero .actions{gap:12px;justify-content:center}
-.hero-facts{list-style:none;margin:22px 0 0;padding:0;display:flex;flex-wrap:wrap;justify-content:center;gap:12px 48px}
+.hero .actions{gap:12px;justify-content:center;margin-top:clamp(2px,1svh,10px)}
+.lv .hero .btn{background:var(--paper);border-color:var(--paper);color:var(--night)}
+.lv .hero .btn:hover{background:var(--badge);border-color:var(--badge);color:var(--paper)}
+.lv .hero .btn.ghost{background:rgba(10,28,30,.34);border-color:rgba(255,255,255,.72);color:var(--paper)}
+.lv .hero .btn.ghost:hover{background:var(--paper);border-color:var(--paper);color:var(--night)}
+.hero .btn:focus-visible{outline-color:var(--paper)}
+.hero-facts{position:relative;z-index:1;list-style:none;margin:0 auto;max-width:var(--max);padding:clamp(22px,2.6vw,40px) var(--pad) 0;display:flex;flex-wrap:wrap;justify-content:center;gap:12px 48px}
 .hero-facts li{display:inline-flex;align-items:center;gap:7px;font-size:15px;line-height:1.4;color:var(--ink)}
 .hero-facts .ic{width:26px;height:26px;margin-right:4px;stroke-width:1.4;color:var(--sage)}
 .hero-facts b{font-weight:700;color:var(--night)}
@@ -196,8 +237,8 @@ details[open] > summary > .more{transform:rotate(45deg);background:var(--night);
 .tile summary > h2,.tile summary > h3,.tile summary > h4{grid-area:title;font-size:21px;line-height:1.3;transition:color .2s}
 .tile .more{grid-area:more;margin-top:1px}
 .tile summary:hover > h2,.tile summary:hover > h3,.tile summary:hover > h4{color:var(--deep)}
-.tile p{margin-top:12px;font-size:16px;line-height:1.6;color:var(--ink);animation:unfold .25s ease-out}
-@keyframes unfold{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+.tile p{margin-top:12px;font-size:16px;line-height:1.6;color:var(--ink);animation:unfold .7s var(--glide)}
+@keyframes unfold{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:none}}
 
 /* why: two routes, as lines of stops (the third line, the train, belongs to the map above them) */
 .routes{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);grid-template-rows:auto auto;gap:56px;margin-top:clamp(64px,7vw,96px);padding-top:44px;border-top:1px solid var(--line)}
@@ -332,7 +373,7 @@ details[open] > summary > .more{transform:rotate(45deg);background:var(--night);
 .acc .more{margin-left:auto}
 .acc .months + .more{margin-left:0}
 .acc summary:hover{color:var(--deep)}
-.acc details > p{padding:0 0 22px 50px;font-size:16px;max-width:68ch;animation:unfold .25s ease-out}
+.acc details > p{padding:0 0 22px 50px;font-size:16px;max-width:68ch;animation:unfold .7s var(--glide)}
 .faq .acc details > p{padding-left:0}
 .note{margin-top:44px;font-size:14px;color:var(--slate);max-width:80ch}
 .note summary{list-style:none;cursor:pointer;display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:600}
@@ -385,11 +426,11 @@ details[open] > summary > .more{transform:rotate(45deg);background:var(--night);
 .lv .ph.shots::-webkit-scrollbar{display:none}
 .lv .ph.shots > img{flex:0 0 100%;min-width:0;scroll-snap-align:start;scroll-snap-stop:always}
 .lv .ph img.tall{object-fit:contain}
-.shot-nav{position:absolute;top:50%;z-index:2;width:42px;height:42px;margin-top:-21px;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.93);color:var(--night);display:flex;align-items:center;justify-content:center;cursor:pointer;opacity:0;transition:opacity .2s,background-color .2s}
+.shot-nav{position:absolute;top:50%;z-index:2;width:42px;height:42px;margin-top:-21px;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.93);color:var(--night);display:flex;align-items:center;justify-content:center;cursor:pointer;opacity:0;transition:opacity .4s,background-color .3s,scale .6s var(--glide)}
 .shot-nav .ic{width:18px;height:18px}
 .shot-nav.prev{left:10px}
 .shot-nav.next{right:10px}
-.shot-nav:hover{background:var(--paper)}
+.shot-nav:hover{background:var(--paper);scale:1.08}
 .phw:hover .shot-nav,.shot-nav:focus-visible,.req-apt .shot-nav{opacity:1}
 @media (hover:none){.shot-nav{opacity:1}}
 .apt-card .shot-nav[aria-disabled="true"]{display:none}
@@ -497,7 +538,7 @@ details[open] > summary > .more{transform:rotate(45deg);background:var(--night);
 .rules summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:18px;padding:18px 0}
 .rules summary h2{font-size:clamp(21px,2vw,26px);line-height:1.2}
 .rules summary .more{margin-left:auto}
-.checks{list-style:none;margin:0;padding:6px 0 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 44px;animation:unfold .25s ease-out}
+.checks{list-style:none;margin:0;padding:6px 0 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 44px;animation:unfold .7s var(--glide)}
 .checks li{display:flex;gap:12px;align-items:flex-start;font-size:16px}
 .checks .ic{margin-top:4px;width:17px;height:17px;color:var(--seafoam)}
 .rules .fineprint{margin:24px 0 28px}
@@ -522,7 +563,7 @@ dialog.req:focus{outline:0}
 dialog.req[data-served]{position:fixed;inset:0;margin:auto;z-index:30}
 .jump{display:none}
 dialog.req::backdrop{background:rgba(18,26,28,.55);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
-dialog.req[open]::backdrop{animation:veil .4s ease-out}
+dialog.req[open]::backdrop{animation:veil .7s ease-out}
 @keyframes veil{from{opacity:0}}
 .req-xf{display:contents} /* (a form of the dialog: the button closes it even before, or without, the script) */
 .req-x{position:absolute;right:12px;top:12px;z-index:3;width:40px;height:40px;border-radius:50%;border:0;background:rgba(255,255,255,.94);box-shadow:0 0 0 1px var(--line),0 2px 10px rgba(18,26,28,.12);color:var(--night);display:flex;align-items:center;justify-content:center;cursor:pointer}
@@ -583,6 +624,58 @@ dialog.req[open]::backdrop{animation:veil .4s ease-out}
 .req-done h3{font-size:28px;line-height:1.15}
 .req-done p{font-size:15px}
 
+/* ---------- movement ----------
+   Everything here is only for the eye and only where movement is welcome: without it the page is the same page, at rest.
+   What comes into view while the page scrolls is moved by levanto.js (reveal); .wait is what it has not reached yet. */
+@media screen and (prefers-reduced-motion:no-preference){
+  /* the page opens like a camera that comes to rest: the trees in front travel further than the bay behind them */
+  .hero-back{animation:settle 4.2s var(--glide) both;--from:1.09}
+  .hero-front{animation:settle 4.2s var(--glide) both;--from:1.24}
+  .hero-scene::after{animation:veil 1.8s ease-out both}
+  .hero-boat{animation:sail 260s linear .5s forwards}
+  .hero-in .eyebrow{--wait:.35s}
+  .hero-in .h1-name{--wait:.45s}
+  .hero-in .h1-tag{--wait:.85s}
+  .hero-in .actions{--wait:1.05s}
+  .hero-in :is(.eyebrow,.h1-tag,.actions){animation:rise 1.5s var(--glide) var(--wait) both}
+  .hero-in .h1-name{animation:unveil 1.7s var(--glide) var(--wait) both}
+  .top.over .in{animation:veil 1.2s ease-out .3s both}
+  .top.over .star{animation:dawn 2.4s var(--glide) .5s backwards} /* the star of the logo comes up out of the sea */
+  /* scrolling on, the bay stays behind the trees, and each line of the text is gone before it reaches the bar */
+  @supports (animation-timeline:scroll()){
+    .hero-back{animation:settle 4.2s var(--glide) both,lag linear both;animation-timeline:auto,scroll(root);animation-range:normal,0 100svh}
+    .hero-in :is(.eyebrow,.h1-tag,.actions){animation:rise 1.5s var(--glide) var(--wait) both,leave linear both;animation-timeline:auto,view(block 0px);animation-range:normal,exit -150px exit -66px}
+    .hero-in .h1-name{animation:unveil 1.7s var(--glide) var(--wait) both,leave linear both;animation-timeline:auto,view(block 0px);animation-range:normal,exit -150px exit -66px}
+    /* (a low window, a phone on its side: the name stands close to the bar from the start, so there the way scrolled counts) */
+    @media (max-height:560px){.hero-in .h1-name{animation-timeline:auto,scroll(root);animation-range:normal,8px 100px}}
+  }
+  .hero-in .actions:has(:focus-visible){opacity:1!important;clip-path:none!important} /* (reached with the Tab key it is there again) */
+  .wait{opacity:0;will-change:opacity} /* (drawn ahead, though unseen: a large photograph would hold the page up for a moment when it opens) */
+  /* the photograph under the pointer comes a little closer */
+  .apt-card .phw .ph{transition:scale 1.6s var(--glide)}
+  @media (hover:hover){.apt-card .phw:hover .ph{scale:1.035}}
+  /* the longer texts open and close, where the browser can animate a height it has to work out first */
+  @supports selector(::details-content) and (interpolate-size:allow-keywords){
+    .lv details{interpolate-size:allow-keywords}
+    .lv details::details-content{height:0;overflow:clip;opacity:0;transition:height .7s var(--glide),opacity .45s,content-visibility .7s allow-discrete}
+    .lv details[open]::details-content{height:auto;opacity:1}
+  }
+  /* the dialog: it opens out of the card's photograph (levanto.js, grow) and leaves by sinking away */
+  dialog.req{transition:opacity .34s cubic-bezier(.3,.2,.5,1),translate .34s cubic-bezier(.3,.2,.5,1),overlay .34s allow-discrete,display .34s allow-discrete}
+  dialog.req:not([open]){opacity:0;translate:0 26px;pointer-events:none}
+  dialog.req::backdrop{transition:opacity .34s,overlay .34s allow-discrete,display .34s allow-discrete}
+  dialog.req:not([open])::backdrop{opacity:0}
+  /* from one page of the site to another (the page for hosts, another language): one fades into the other */
+  @view-transition{navigation:auto}
+}
+@keyframes settle{from{scale:var(--from)}to{scale:1}}
+@keyframes lag{to{translate:0 calc(var(--hh)*.2)}}
+@keyframes leave{99%{clip-path:inset(-20px)}to{opacity:0;clip-path:inset(100%)}} /* (cut away at the end: what is not seen takes no clicks) */
+@keyframes rise{from{opacity:0;translate:0 34px}to{opacity:1;translate:0 0}}
+@keyframes unveil{from{clip-path:inset(-20% -10% 100%);translate:0 100%}to{clip-path:inset(-20% -10%);translate:0 0}}
+@keyframes dawn{from{translate:0 30px}}
+@keyframes sail{to{translate:432% 0}} /* (of its own width: as far as the open water goes) */
+
 /* ---------- responsive ---------- */
 @media (max-width:1120px){
   .top .in{gap:16px}
@@ -603,7 +696,6 @@ dialog.req[open]::backdrop{animation:veil .4s ease-out}
   .mainnav{display:none;position:absolute;left:0;right:0;top:100%;background:var(--paper);border-bottom:1px solid var(--line);flex-direction:column;padding:6px var(--pad) 18px}
   .mainnav.open{display:flex}
   .mainnav a{padding:14px 2px;font-size:17px;border-bottom:1px solid var(--line2)}
-  .mainnav a.on{border-bottom-color:var(--badge)}
   .mainnav .nav-book{display:block;color:var(--deep)}
   .tiles.hsteps{grid-template-columns:repeat(2,minmax(0,1fr))}
   .bk-form{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -658,10 +750,12 @@ dialog.req[open]::backdrop{animation:veil .4s ease-out}
   .tiles .tile p{max-width:none;margin:0 0 20px 62px}
   .flow > li::after{display:none}
   .flow .n{width:21px;height:21px;font-size:12px;line-height:21px;top:-3px;right:-5px}
-  .hero-art{height:min(58svh,128vw)}
-  .hero-art img{object-position:50% 10%}
-  .hero-in{gap:18px}
-  .hero-facts{flex-direction:column;align-items:flex-start;gap:12px}
+  /* (an upright cut of the picture, with its own mask; the boat lies outside of it) */
+  .hero{--ratio:.72264}
+  .hero-scene{left:calc((100vw - var(--sw))*.4);aspect-ratio:680/941}
+  .hero-front{-webkit-mask-image:url("img/levanto/small/hero-front-720.webp");mask-image:url("img/levanto/small/hero-front-720.webp")}
+  .hero-water,.hero-boat{display:none}
+  .hero-facts{flex-direction:column;align-items:flex-start;gap:12px;width:max-content;max-width:100%;box-sizing:border-box}
   .hero .actions{gap:8px;width:100%}
   .hero .actions .btn{flex:1 1 auto;padding:15px 10px;font-size:15px}
   .hero .actions .btn .ic{display:none} /* (without the arrow both fit side by side) */
@@ -698,7 +792,7 @@ dialog.req[open]::backdrop{animation:veil .4s ease-out}
   .lead .price b{font-size:19px}
   .top .in,.top-r{gap:6px}
   .top .brand{column-gap:7px}
-  .top .brand .wm{font-size:22px}
+  .top .brand .wm{font-size:21px}
 }
 /* the narrowest phones: the compass alone stands for the name, or the bar would be wider than the screen */
 @media (max-width:355px){
@@ -714,17 +808,22 @@ dialog.req[open]::backdrop{animation:veil .4s ease-out}
   dialog.req[data-served] .req-apt,dialog.req[data-served] .req-side{overflow:visible}
   #apartments noscript .fineprint{margin:0 0 28px}
   .mainnav{display:flex;position:static;flex-direction:row;flex-wrap:wrap;border:0;padding:0;background:none}
-  .mainnav a{padding:8px 7px;font-size:14px;border-bottom:2px solid transparent}
+  .mainnav a{padding:8px 7px;font-size:14px;border-bottom:0}
   .top .in{flex-wrap:wrap}
 }
 @media (prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}
-  .skel .ph,.skel .b i,.tile p,.acc details > p,.checks,.hero-art::before,.hero-art::after,dialog.req[open]::backdrop{animation:none}
-  .top .brand svg{transition:none}
+  .skel .ph,.skel .b i,.tile p,.acc details > p,.checks,.t-glow,.hero-art::before,.hero-art::after,dialog.req[open]::backdrop{animation:none}
+  .top .brand svg,.top .brand .star{transition:none}
   .shot-nav{transition:none}
 }
 @media print{
-  .top,.hero .actions,.pick,.req,.menu-btn,.apt-card .foot .btn,.shot-nav,.shot-count,.book,.back,.more,.hero-art::before,.hero-art::after{display:none!important}
+  .top,.hero .actions,.pick,.req,.menu-btn,.apt-card .foot .btn,.shot-nav,.shot-count,.book,.back,.more,.hero-art::before,.hero-art::after,.hero-front,.hero-water,.hero-boat,.hero-scene::after{display:none!important}
+  .hero{margin-top:0}
+  .hero-art{height:88mm}
+  .hero-scene{left:0;bottom:auto;top:0;width:100%}
+  .hero-in{position:static;height:auto;padding:8mm var(--pad) 0}
+  .hero-in,.hero h1,.hero .eyebrow{color:var(--fg)}
   /* the page for hosts runs no script that could open its folded texts for the printer */
   details:not([open])::details-content{content-visibility:visible}
   .tile p,.acc details > p,.checks{animation:none} /* (paper would get their first moment, in which they are not to be seen yet) */

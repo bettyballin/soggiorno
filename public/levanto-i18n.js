@@ -22,7 +22,7 @@
       // hero
       hero_eyebrow: "Liguria · Riviera di Levante",
       hero_tag: "sea, surf & the Cinque\u00a0Terre next door",
-      hero_alt: "The bay of Levanto from above: silvery olive trees in front, behind them the blue sea with a sailing boat, the curved beach and the red-roofed houses of the town at the foot of a rocky mountain",
+      hero_alt: "The bay of Levanto in soft, low light: olive trees in front, behind them the blue sea with a sailing boat, the curved beach and the red-roofed houses of the town at the foot of a rocky mountain",
       hero_cta: "See the apartments",
       hero_cta2: "Why Levanto",
       hf1_n: "5\u00a0min",
@@ -351,7 +351,7 @@
       // hero
       hero_eyebrow: "Liguria · Riviera di Levante",
       hero_tag: "mare, surf & le Cinque\u00a0Terre a un passo",
-      hero_alt: "La baia di Levanto dall'alto: davanti gli ulivi argentati, dietro il mare blu con una barca a vela, la spiaggia ad arco e le case dai tetti rossi ai piedi di un monte roccioso",
+      hero_alt: "La baia di Levanto in una luce dolce e radente: davanti gli ulivi, dietro il mare blu con una barca a vela, la spiaggia ad arco e le case dai tetti rossi ai piedi di un monte roccioso",
       hero_cta: "Vedi gli appartamenti",
       hero_cta2: "Perché Levanto",
       hf1_n: "5\u00a0min",
@@ -680,7 +680,7 @@
       // hero
       hero_eyebrow: "Ligurie · Riviera di Levante",
       hero_tag: "mer, surf & les Cinque\u00a0Terre à deux pas",
-      hero_alt: "La baie de Levanto vue d'en haut\u00a0: au premier plan des oliviers argentés, derrière eux la mer bleue avec un voilier, la plage en arc de cercle et les maisons aux toits rouges du bourg au pied d'une montagne rocheuse",
+      hero_alt: "La baie de Levanto dans une lumière douce et rasante\u00a0: au premier plan des oliviers, derrière eux la mer bleue avec un voilier, la plage en arc de cercle et les maisons aux toits rouges du bourg au pied d'une montagne rocheuse",
       hero_cta: "Voir les appartements",
       hero_cta2: "Pourquoi Levanto",
       hf1_n: "5\u00a0min",

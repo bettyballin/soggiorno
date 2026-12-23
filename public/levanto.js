@@ -21,6 +21,7 @@
   const SITE = document.documentElement.dataset.static ?? null; // the static copy's own path, e.g. "/soggiorno/"; null on the server
   const BOOK_LOCALE = { it: "it_IT", en: "en_GB", fr: "fr_FR" }; // the booking page wants the full name, or it picks a language itself
   const calm = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : { matches: false };
+  const GLIDE = "cubic-bezier(.16,1,.3,1)"; // the page's way of moving (--glide in levanto.css)
   const $ = id => document.getElementById(id);
 
   /**
@@ -189,11 +190,28 @@
     $("pickPax").innerHTML = `<option value="0" data-i18n="pick_any">${esc(t("pick_any"))}</option>` + Array.from({ length: max }, (_, i) => `<option value="${i + 1}"${i + 1 === state.party ? " selected" : ""}>${i + 1}</option>`).join("");
     applyPick();
   }
-  /** Hides the apartments that are too small; one whose host has not said how many it sleeps stays. */
-  function applyPick() {
+  const glides = [];
+  /** Hides the apartments that are too small; one whose host has not said how many it sleeps stays. `glide`: the visitor has just chosen, and sees the cards move. */
+  function applyPick(glide) {
     let n = 0;
+    const cards = [...$("apts").children], spot = el => (el.querySelector(".phw") || el).getBoundingClientRect();
+    // where each card is seen now, on its way from the last choice too
+    const from = new Map(!glide || calm.matches || !document.body.animate ? [] : cards.filter(el => !el.hidden).map(el => [el, [spot(el), el.offsetWidth]]));
+    if (from.size) for (const g of glides.splice(0)) g.cancel();
     for (const a of state.apts) { const el = $("apt-" + a.id), fits = !state.party || !a.sleeps || a.sleeps >= state.party; if (el) el.hidden = !fits; if (fits) n++; }
     $("pickN").textContent = state.party ? tn("pick_n", n) : "";
+    // the cards that stay glide to their new places, and those that come back fade in there (only what is near the window)
+    if (from.size) for (const el of cards) {
+      if (el.hidden) continue;
+      const [a, w] = from.get(el) || [], b = spot(el), near = r => r && r.bottom > -200 && r.top < window.innerHeight + 200;
+      if (!near(a) && !near(b)) continue;
+      const move = (what, frames) => { if (what) glides.push(what.animate(frames, { duration: 900, easing: GLIDE })); };
+      if (!a) move(el, [{ opacity: 0, transform: "translateY(24px)" }, { opacity: 1, transform: "none" }]);
+      else {
+        if (Math.abs(a.left - b.left) > 0.5 || Math.abs(a.top - b.top) > 0.5) move(el, [{ transform: `translate(${a.left - b.left}px, ${a.top - b.top}px)` }, { transform: "none" }]);
+        if (w !== el.offsetWidth) move(el.querySelector(".b"), [{ opacity: 0, transform: "translateY(16px)" }, { opacity: 1, transform: "none" }]); // alone in its row now, or no longer: its text stands elsewhere
+      }
+    }
   }
   /** "Sleeps 4. You asked for 5 guests.": said where an apartment is too small for the number named before, instead of just showing a smaller one. */
   const fitText = a => (a && a.sleeps && given() > a.sleeps ? `${tn("sleeps", a.sleeps)}. ${t("fit_given", { n: given() })}` : "");
@@ -637,6 +655,7 @@
     const strip = $("reqApt").querySelector(".shots");
     if (strip) { if (at) { showShot(strip, at, true); shotMoved(strip); } else warm(strip, 0); }
     if (from) grow(dlg, from);
+    unpack(dlg);
     // an entry of its own in the history, so that Back closes the dialog instead of leaving the page
     if (aptInAddress() !== a.id) history.pushState({ lvApt: a.id }, "", aptUrl(a));
     else if (location.hash) history.replaceState(history.state, "", aptUrl(a)); // an older link (/#apt-12): from here on the apartment's own address
@@ -658,7 +677,14 @@
     growing = dlg.animate([
       { transformOrigin: "0 0", transform: `translate(${from.left - d.left - left * s}px, ${from.top - d.top - top * s}px) scale(${s})`, clipPath: `inset(${top}px ${d.right - p.right + x}px ${d.bottom - p.bottom + y}px ${left}px)` },
       { transformOrigin: "0 0", transform: "none", clipPath: "inset(-90px)" }, // (room for its shadow)
-    ], { duration: 480, easing: "cubic-bezier(.22,.8,.24,1)" });
+    ], { duration: 760, easing: GLIDE });
+  }
+  /** What stands below the photo in the dialog follows it, line by line. */
+  function unpack(dlg) {
+    if (!dlg.animate || calm.matches) return;
+    const come = (el, delay) => el.animate([{ opacity: 0, transform: "translateY(22px)" }, { opacity: 1, transform: "none" }], { duration: 900, delay, easing: GLIDE, fill: "backwards" });
+    dlg.querySelectorAll(".req-apt .b > *").forEach((el, i) => come(el, 120 + Math.min(i, 6) * 45));
+    come(dlg.querySelector(".req-side"), 160);
   }
   function closeApt() { const dlg = $("req"); if (dlg.open) { if (dlg.close) dlg.close(); else { dlg.removeAttribute("open"); onClosed(); } } }
   function onClosed() {
@@ -717,6 +743,57 @@
     history.replaceState(null, "", startUrl() + "#apartments");
     if (state.open) closeApt();
     flash({ kind: "gone" }); $("apartments").scrollIntoView();
+  }
+
+  /* ---------- what comes into view ---------- */
+  /**
+   * Headings, photographs, texts and lines arrive one after the other as the page scrolls to them, once. Only what lies
+   * below the window when the page opens waits for that (.wait hides it, and only on a screen where movement is welcome);
+   * afterwards nothing of it is left on the element. Without this script, or without the means, everything is simply there.
+   */
+  const ARRIVE = {
+    // a heading rises out of its line
+    title: { frames: [{ clipPath: "inset(-20% -10% 100%)", transform: "translateY(100%)" }, { clipPath: "inset(-20% -10%)", transform: "none" }], ms: 1300 },
+    // a photograph opens from below while it comes to rest in its frame
+    photo: { frames: [{ clipPath: "inset(100% 0 0)" }, { clipPath: "inset(0)" }], ms: 1500, inner: [{ scale: "1.16" }, { scale: "1" }] },
+    text: { frames: [{ opacity: 0, transform: "translateY(36px)" }, { opacity: 1, offset: 0.8 }, { opacity: 1, transform: "none" }], ms: 1100 }, // (readable early, at rest later)
+    // the white sheet of the booking form is drawn up over its photograph, with all that is on it
+    sheet: { frames: [{ clipPath: "inset(100% 0 0)", transform: "translateY(48px)" }, { clipPath: "inset(0)", transform: "none" }], ms: 1400 },
+    // a line of stops is drawn from its first to its last
+    line: { frames: [{ clipPath: "inset(-10px 100% -10px -10px)" }, { clipPath: "inset(-10px -10px -10px -10px)" }], ms: 2200, easing: "cubic-bezier(.6,0,.2,1)" },
+    down: { frames: [{ clipPath: "inset(-10px -10px 100% -10px)" }, { clipPath: "inset(-10px -10px -10px -10px)" }], ms: 2200, easing: "cubic-bezier(.6,0,.2,1)" },
+  };
+  const ARRIVALS = [
+    ["title", ".intro h2:not(#book-h), .why-title"],
+    ["sheet", ".bk-sheet"],
+    ["photo", ".apt-card .phw, .why-fig, .book-art"],
+    ["text", ".hero-facts li, .pick, .apt-card .b, .why-item.key, .why-item.pic .why-name, .why-item.pic .why-text, .route figcaption, .pcol, .flow > li, .know, .faq"],
+    ["line", ".route .line"],
+  ];
+  function reveal() {
+    if (!("IntersectionObserver" in window) || !document.body.animate || calm.matches) return;
+    const kind = new Map(), arriving = new Set(), edge = window.innerHeight * 0.92;
+    const show = el => { seen.unobserve(el); el.classList.remove("wait"); };
+    const seen = new IntersectionObserver(entries => {
+      const turn = {}; // several of a kind at once (a row of cards): one shortly after the other; what a jump of the page puts well inside the window: at once
+      for (const { target: el, isIntersecting, boundingClientRect: at } of entries) {
+        if (!isIntersecting) continue;
+        show(el);
+        if (calm.matches) continue;
+        let name = kind.get(el); if (name === "line" && getComputedStyle(el).flexDirection === "column") name = "down";
+        const a = ARRIVE[name], k = turn[name] = (turn[name] ?? -1) + 1;
+        const timing = { duration: a.ms, delay: at.top < window.innerHeight * 0.6 ? 0 : Math.min(k, 3) * 70, easing: a.easing || GLIDE, fill: "backwards" };
+        arriving.add(el.animate(a.frames, timing));
+        if (a.inner) { const pic = el.querySelector(".ph, img"); if (pic) arriving.add(pic.animate(a.inner, { ...timing, duration: a.ms + 400 })); }
+      }
+    }, { rootMargin: "0px 0px -9% 0px" });
+    // the Tab key can reach what has not arrived yet, and paper would catch the movements halfway: both find everything in place
+    document.addEventListener("focusin", e => { for (let el = e.target; el instanceof Element && (el = el.closest(".wait"));) show(el); });
+    window.addEventListener("beforeprint", () => { for (const a of [...arriving, ...glides]) a.finish(); arriving.clear(); });
+    for (const [name, of] of ARRIVALS) document.querySelectorAll(of).forEach(el => {
+      if (el.getBoundingClientRect().top < edge) return; // in view already, or not there (hidden)
+      kind.set(el, name); el.classList.add("wait"); seen.observe(el);
+    });
   }
 
   /* ---------- the coast by train: a map that travels as the page scrolls ---------- */
@@ -889,7 +966,7 @@
     state.lang = lang;
     const came = listInPage();
     applyLang(true);
-    coast();
+    coast(); reveal();
     // the language links work without this script too (the server answers /?lang=xx); here they switch without a reload
     $("langs").addEventListener("click", e => {
       const a = e.target.closest("a[data-lang]");
@@ -901,6 +978,7 @@
 
     const nav = $("nav"), menuBtn = $("menuBtn");
     const closeMenu = () => { nav.classList.remove("open"); menuBtn.setAttribute("aria-expanded", "false"); };
+    if (window.matchMedia) { const wide = window.matchMedia("(min-width:1011px)"); wide.addEventListener?.("change", () => { if (wide.matches) closeMenu(); }); } // (turned or widened: the links stand in the bar)
     menuBtn.addEventListener("click", () => {
       const open = nav.classList.toggle("open"); menuBtn.setAttribute("aria-expanded", String(open));
       if (open) nav.querySelector("a").focus(); // the links come before the button in the page: without this, Tab would leave the menu
@@ -910,12 +988,16 @@
     // a click beside the menu closes it, and so does a link in the bar that leads to a place on the page (the house, the name)
     document.addEventListener("click", e => { if (nav.classList.contains("open") && (!e.target.closest("#topbar") || e.target.closest('#topbar a[href^="#"]'))) closeMenu(); });
 
-    const bar = $("topbar"), needle = bar.querySelector(".brand svg");
-    // the compass in the bar turns with the page, the further the faster it moves, and swings back when it rests
+    const bar = $("topbar"), needle = bar.querySelector(".brand .star");
+    // the star of the logo turns with the page, the further the faster it moves, and swings back when it rests
     let lastY = window.scrollY, pull = 0, rest = 0;
+    // the bar is clear while it lies on the photograph (there is none on paper, or where the page begins with an apartment)
+    const art = document.querySelector(".hero-art"); let past = 0;
+    const measureArt = () => { past = Math.max(8, art.offsetHeight - 2.4 * bar.offsetHeight); };
+    bar.classList.add("live"); measureArt(); window.addEventListener("resize", () => { measureArt(); onScroll(); });
     const onScroll = () => {
       const y = window.scrollY, step = y - lastY; lastY = y;
-      bar.classList.toggle("scrolled", y > 8);
+      bar.classList.toggle("scrolled", y > past);
       if (!step || calm.matches) return;
       pull = pull * 0.75 + step * 0.25;
       needle.style.rotate = Math.max(-60, Math.min(60, pull * 1.6)).toFixed(1) + "deg";
@@ -973,7 +1055,7 @@
     dlg.addEventListener("mousedown", e => { pressedBeside = beside(e); });
     dlg.addEventListener("click", e => { if (pressedBeside && beside(e)) closeApt(); pressedBeside = false; });
     for (const id of ["reqX", "rdClose", "rsClose"]) $(id).addEventListener("click", closeApt);
-    $("pickPax").addEventListener("change", e => { state.party = +e.target.value || 0; setParty(state.party); applyPick(); fillBook(FORMS.band); });
+    $("pickPax").addEventListener("change", e => { state.party = +e.target.value || 0; setParty(state.party); applyPick(true); fillBook(FORMS.band); });
     $("rqPax").addEventListener("change", e => { setParty(+e.target.value); renderFit(); });
     $("reqForm").addEventListener("submit", send);
     for (const id of ["rqFrom", "rqTo", "rqPax"]) $(id).addEventListener("change", updateStay);

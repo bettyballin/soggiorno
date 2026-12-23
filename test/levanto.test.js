@@ -1055,7 +1055,12 @@ test("page: every icon and every in-page link has its target", () => {
   const hwanted = new Set([...HOSTS.matchAll(/href="#(i-[a-z0-9-]+)"/g)].map(m => m[1]));
   assert.deepEqual([...hwanted].filter(i => !hsymbols.has(i)), [], "icons without a symbol on the page for hosts");
   assert.deepEqual([...hsymbols.keys()].filter(i => !hwanted.has(i)), [], "symbols the page for hosts does not use");
-  assert.equal(hsymbols.get("i-logo"), /<symbol id="i-logo"[^\n]*/.exec(html)[0], "one logo on both pages");
+  // one logo on both pages: the sea, the star that rises from it, the line it is cut along, the sign in the browser tab, and the same drawing as a file
+  const logo = page => [/<symbol id="i-sea"[^\n]*/, /<symbol id="i-star"[^\n]*/, /<clipPath id="sky"[^\n]*/, /<link rel="icon"[^\n]*/].map(re => re.exec(page)[0]);
+  assert.deepEqual(logo(HOSTS), logo(html));
+  for (const page of [html, HOSTS]) assert.equal((page.match(/<use href="#i-sea"><\/use><g clip-path="url\(#sky\)"><use class="star" href="#i-star"><\/use><\/g><\/svg><span class="wm"><b>6<\/b>venti<\/span>/g) || []).length, 2, "in the header and the footer");
+  const drawn = s => [...s.matchAll(/ d="([^"]+)"/g)].map(m => m[1]).sort();
+  assert.deepEqual(drawn(fs.readFileSync("public/img/levanto/6venti.svg", "utf8")), drawn(logo(html).slice(0, 3).join("")));
   const hids = new Set([...HOSTS.matchAll(/\sid="([^"]+)"/g)].map(m => m[1]));
   for (const m of HOSTS.matchAll(/href="#([a-z][\w-]*)"/g)) if (!m[1].startsWith("i-")) assert.ok(hids.has(m[1]), "page for hosts: link to #" + m[1] + " has no target");
   assert.ok(!/<[^>]+\sstyle=|<style|<[^>]+\son[a-z]+=|<script/i.test(HOSTS), "no script and no inline style on the page for hosts");
@@ -1344,14 +1349,22 @@ test("the order of the page and of the cards: apartments first, the villas large
   assert.equal(shown([]), "");
   // every endless movement of the style sheet is switched off again under reduced motion, and the script asks before it moves anything
   const css = fs.readFileSync("public/levanto.css", "utf8"), script = fs.readFileSync("public/levanto.js", "utf8"), calm = css.slice(css.lastIndexOf("@media (prefers-reduced-motion:reduce)"), css.indexOf("@media print", css.lastIndexOf("@media (prefers-reduced-motion:reduce)")));
-  for (const s of [".hero-art::before", ".hero-art::after", "dialog.req[open]::backdrop", ".top .brand svg{transition:none}"]) assert.ok(calm.includes(s), s);
+  for (const s of [".hero-art::before", ".hero-art::after", "dialog.req[open]::backdrop", ".top .brand svg,.top .brand .star{transition:none}"]) assert.ok(calm.includes(s), s);
   // the photographs that move with the page do so only where movement is welcome
   // the wave: a strip two pages wide that moves by one of its two waves, so that it starts over unseen; the photographs: a frame
   // with overflow:hidden would be the scroller that view() follows, and they would stand still
   assert.match(css, /\.hero-art::before,\.hero-art::after\{[^}]*width:200%/); assert.equal((css.match(/0 0\/50% 100% repeat-x/g) || []).length, 4); assert.ok(css.includes("@keyframes alongH{to{transform:translateX(-50%)}}"));
   for (const frame of ["why-fig", "book-art"]) assert.match(css, new RegExp(`\\.${frame}\\{[^}]*overflow:hidden;overflow:clip[;}]`), frame);
-  assert.equal((css.match(/animation-timeline/g) || []).length, 2); assert.match(css, /@media \(prefers-reduced-motion:no-preference\)\{\s*@supports \(animation-timeline:view\(\)\)\{[^}]*animation-timeline:view\(\)\}\s*\}\s*\}/);
+  // every animation, transition of a large thing and hidden start belongs to a block for those who welcome movement (and for screens: paper shows all)
+  const block = at => { let d = 0, i = css.indexOf("{", at); const from = i; do { if (css[i] === "{") d++; if (css[i] === "}") d--; i++; } while (d); return css.slice(from, i); };
+  const welcome = [...css.matchAll(/@media (screen and )?\(prefers-reduced-motion:no-preference\)/g)].map(m => block(m.index)), moving = welcome.join("\n"), count = (s, re) => (s.match(re) || []).length;
+  assert.equal(welcome.length, 2);
+  for (const re of [/animation-timeline:/g, /\.wait\{opacity:0/g, /animation:(settle|sail|dawn|rise|unveil|lag|leave|drift)/g, /::details-content\{height:0/g, /dialog\.req:not\(\[open\]\)\{opacity:0/g, /@view-transition/g]) { assert.ok(count(moving, re) > 0, String(re)); assert.equal(count(moving, re), count(css, re), re + " outside of it"); }
+  assert.ok(css.includes("@media screen and (prefers-reduced-motion:no-preference)") && !welcome[0].includes(".wait"), "what waits for the page to scroll is never hidden on paper");
   assert.match(script, /if \(!step \|\| calm\.matches\) return;/); assert.match(script, /!dlg\.animate \|\| calm\.matches/);
+  // what comes into view: only the script hides it, only below the window, and never without the means to show it again
+  assert.match(script, /if \(!\("IntersectionObserver" in window\) \|\| !document\.body\.animate \|\| calm\.matches\) return;/); assert.match(script, /if \(el\.getBoundingClientRect\(\)\.top < edge\) return;/);
+  assert.ok(!/class="[^"]*\bwait\b/.test(html), "nothing is hidden in the page as it is sent");
 });
 
 test("every sample apartment has a preview picture in the shape link previews want", () => {
@@ -1411,6 +1424,10 @@ test("pictures for a phone: smaller copies, named beside the large ones", () => 
   assert.match(html, /<picture><source media="\(max-width: 640px\)" srcset="(\/img\/levanto\/small\/hero-720\.webp)"><img src="\/img\/levanto\/hero\.webp"[^>]*fetchpriority="high"><\/picture>/);
   const size = f => fs.statSync("public" + f).size;
   assert.ok(size("/img/levanto/small/hero-720.webp") < 120 * 1024, "the first picture on a phone stays under 120 KB");
+  // the trees in front are the same two files again, cut by a mask of the same shape: nothing large is fetched twice
+  const layers = [...html.matchAll(/<source media="\(max-width: 640px\)" srcset="([^"]*hero[^"]*)"><img src="([^"]*hero[^"]*)" width="(\d+)" height="(\d+)"/g)].map(m => m.slice(1).join(" ")), css = fs.readFileSync("public/levanto.css", "utf8");
+  assert.equal(layers.length, 2); assert.equal(layers[0], layers[1]); assert.match(html, /<picture class="hero-front" aria-hidden="true">.*alt=""><\/picture>/);
+  for (const f of ["hero-front", "small/hero-front-720", "hero-boat", "hero-water"]) { assert.ok(css.includes(`url("img/levanto/${f}.webp")`), f); assert.ok(size(`/img/levanto/${f}.webp`) < 8 * 1024, f + " stays small"); }
   const pairs = [...html.matchAll(/<img src="([^"]+)" srcset="(\/img\/levanto\/small\/[^ ]+) (\d+)w, ([^ ]+) (\d+)w" sizes="[^"]+" width="(\d+)"/g)];
   assert.equal(pairs.length, 6);
   for (const [, src, small, w, large, W, width] of pairs) { assert.equal(large, src); assert.equal(W, width); assert.ok(+w < +W && size(small) < size(src) * 0.6, small); }
