@@ -8,7 +8,10 @@ html{scroll-behavior:smooth;scroll-padding-top:72px;scrollbar-gutter:stable}
 html.still{scroll-behavior:auto}
 .lv{
   --mocha:#6b4f3e; --caramel:#a67c5a; --toffee:#8a6244; --sand:#dcc9b2; --cream:#f3e8d9; --seafoam:#b7c8be; --waves:#a7c2cf;
-  --ocean:#597d8a; --espresso:#33241b; --ink:#4a372b; --deep:#3f6370; --abyss:#35545f; --shore:#e9dfd0; --foam:#fbf7f1; --sun:#e9b872; --badge:#0a414c;
+  --ocean:#597d8a; --espresso:#33241b; --ink:#4a372b; --deep:#3f6370; --abyss:#0f4450; --shore:#e9dfd0; --foam:#fbf7f1; --sun:#e9b872;
+  /* two colours with a job: the sea blue of the logo's disc for what leads to a booking (the filled buttons), and the
+     orange-red of the map's pin, sparingly, for "here": the line before a section's name, the pins, the current link */
+  --badge:#0a414c; --badge-dark:#062c34; --coral:#d2552f;
   /* app.css tokens, in this palette (text colours keep at least 4.5:1 on cream and on the shore colour) */
   --bg:var(--cream); --bg2:var(--shore); --fg:var(--espresso); --fg2:var(--ink); --muted:var(--mocha); --light:#8c735f;
   --line:#d8c6b0; --line2:#e4d6c4; --ctrl:#9a8169;
@@ -39,6 +42,8 @@ html.still{scroll-behavior:auto}
 .lv .brand{display:grid;grid-template-columns:auto auto;grid-template-rows:auto auto;gap:1px 10px;align-items:center;padding:0;flex:0 0 auto;color:var(--espresso);text-decoration:none}
 .lv .brand:hover{text-decoration:none}
 .lv .brand svg{grid-row:1/3;display:block}
+/* the needle: while the page moves the compass turns with it (levanto.js), and comes to rest pointing north again */
+.top .brand svg{transition:rotate 1.3s cubic-bezier(.25,1.9,.4,1)}
 .lv .brand .wm{font-family:var(--serif);font-size:25px;font-weight:400;line-height:.95;letter-spacing:.01em;align-self:end}
 .lv .brand .wm b{font-weight:400;color:var(--badge)}
 .lv .brand .place{font-size:9.5px;font-weight:500;letter-spacing:.24em;text-transform:uppercase;color:var(--espresso);line-height:1.3;align-self:start;white-space:nowrap}
@@ -47,22 +52,22 @@ html.still{scroll-behavior:auto}
 .mainnav{display:flex;justify-content:center;gap:4px;flex:1 1 auto;min-width:0}
 .mainnav a{color:var(--ink);font-size:12px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;padding:8px 10px;white-space:nowrap;border-bottom:1.5px solid transparent}
 .mainnav a:hover{color:var(--espresso);text-decoration:none;border-bottom-color:var(--sand)}
-.mainnav a.on{color:var(--espresso);border-bottom-color:var(--caramel)}
+.mainnav a.on{color:var(--espresso);border-bottom-color:var(--coral)}
 .mainnav .nav-book{display:none}
 .top-r{display:flex;align-items:center;gap:12px;flex:0 0 auto;margin-left:auto}
 .lv .langs{gap:2px}
 .lv .langs a{padding:5px 6px;font-size:11.5px;letter-spacing:.1em;color:var(--mocha);border-radius:0;border-bottom:1.5px solid transparent}
 .lv .langs a:hover{color:var(--espresso);text-decoration:none}
-.lv .langs a[aria-current="true"]{background:none;color:var(--espresso);border-bottom-color:var(--caramel)}
+.lv .langs a[aria-current="true"]{background:none;color:var(--espresso);border-bottom-color:var(--coral)}
 .lv .sprite{position:absolute;width:0;height:0;overflow:hidden}
 .lv .sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
 .menu-btn,.top-apts{display:none}
 
 /* ---------- buttons, labels, symbols ---------- */
-.lv .btn{border-radius:999px;border-color:var(--mocha);background:var(--mocha);color:var(--foam);font-size:12px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;padding:10px 18px;gap:9px}
-.lv .btn:hover{background:var(--espresso);border-color:var(--espresso);color:var(--foam)}
+.lv .btn{border-radius:999px;border-color:var(--badge);background:var(--badge);color:var(--foam);font-size:12px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;padding:10px 18px;gap:9px}
+.lv .btn:hover{background:var(--badge-dark);border-color:var(--badge-dark);color:var(--foam)}
 .lv .btn.ghost{background:transparent;border-color:var(--mocha);color:var(--espresso)}
-.lv .btn.ghost:hover{background:var(--espresso);border-color:var(--espresso);color:var(--foam)}
+.lv .btn.ghost:hover{background:var(--badge);border-color:var(--badge);color:var(--foam)}
 .lv .btn.ghost .ic{color:currentColor}
 /* (a finger leaves no pointer behind: without this the button it tapped in the bar would stay dark) */
 @media (hover:none){.lv .top .btn.ghost:hover{background:transparent;border-color:var(--mocha);color:var(--espresso)}}
@@ -72,7 +77,7 @@ html.still{scroll-behavior:auto}
 .lv .btn.ib{width:40px;height:40px;padding:0;letter-spacing:0}
 .lv .btn.lg{font-size:13px;padding:15px 18px}
 .lv .eyebrow{display:flex;align-items:center;gap:12px;font-size:12px;font-weight:600;letter-spacing:.26em;text-transform:uppercase;color:var(--deep)}
-.intro .eyebrow::before{content:"";width:34px;height:1px;background:currentColor;opacity:.6}
+.intro .eyebrow::before,.why-eye::before{content:"";width:34px;height:2px;background:var(--coral)}
 .fineprint{font-size:13px;color:var(--mocha);margin-top:24px;max-width:80ch}
 /* a symbol on a round patch of colour */
 .ico{position:relative;display:inline-flex;align-items:center;justify-content:center;width:56px;height:56px;border-radius:50%;flex:0 0 auto;background:#d6e3e8;color:#3a5f6c}
@@ -94,13 +99,21 @@ details[open] > summary > .more{transform:rotate(45deg);background:var(--espress
 
 /* ---------- hero: the photo on the left, cut by a shore line of foam; the name on the sand to the right ---------- */
 .hero{position:relative;display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);min-height:clamp(560px,calc(100svh - 62px),880px);background:var(--cream)}
-.hero-art{position:relative;overflow:hidden;background:var(--ocean)}
+.hero-art{position:relative;isolation:isolate;overflow:hidden;background:var(--ocean)} /* (isolate: sand and foam lie over the photo, but not over the wave of the next section) */
 .hero-art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:30% 50%;display:block;filter:sepia(.12) saturate(.9)}
-.hero-art::before,.hero-art::after{content:"";position:absolute;top:0;bottom:0;right:-1px;width:64px;-webkit-mask:var(--shore-v) center/100% 100% no-repeat;mask:var(--shore-v) center/100% 100% no-repeat;pointer-events:none}
-.hero-art::before{right:8px;background:rgba(251,247,241,.62)}
+/* The shore is alive: sand and foam glide along the photo, each at its own pace, and swell a little. Each edge is a strip
+   half as long again as the photo, with the wave repeated in it; it moves by exactly one wave and starts over unseen.
+   (It reaches a few pixels past the photo, so that the swell never lifts it off the edge.) */
+.hero-art::before,.hero-art::after{content:"";position:absolute;z-index:1;top:0;right:-7px;width:70px;height:150%;-webkit-mask:var(--shore-v) 0 0/100% 66.6667% repeat-y;mask:var(--shore-v) 0 0/100% 66.6667% repeat-y;pointer-events:none;animation:alongV 34s linear infinite,swellV 7s ease-in-out infinite alternate}
+.hero-art::before{right:2px;background:rgba(251,247,241,.62);animation-duration:23s,5s}
 .hero-art::after{background:var(--cream)}
+@keyframes alongV{to{transform:translateY(-33.3333%)}}
+@keyframes swellV{from{translate:0 0}to{translate:-5px 0}}
+@keyframes alongH{to{transform:translateX(-33.3333%)}}
+@keyframes swellH{from{translate:0 0}to{translate:0 -4px}}
 .hero-in{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:24px;padding:64px max(var(--pad),calc((100vw - var(--max)) / 2 + var(--pad))) 76px clamp(32px,4.6vw,76px)}
 .hero .eyebrow{color:var(--deep)}
+.hero .eyebrow .ic,.tags .ic{color:var(--coral)}
 .hero h1{display:flex;flex-direction:column;gap:8px}
 .h1-name{font-size:clamp(64px,8.4vw,124px);line-height:.9;letter-spacing:-.01em;color:var(--espresso)}
 .h1-tag{font-family:var(--script);font-size:clamp(26px,2.6vw,38px);line-height:1.25;color:var(--toffee);max-width:15em;text-wrap:balance}
@@ -117,9 +130,14 @@ details[open] > summary > .more{transform:rotate(45deg);background:var(--espress
 .intro{display:flex;flex-direction:column;align-items:flex-start;gap:16px;margin-bottom:clamp(40px,5vw,64px)}
 .intro h1,.intro h2{font-size:clamp(36px,4.6vw,60px);line-height:1.02;max-width:17ch}
 .intro .actions{margin-top:10px;gap:12px}
-/* a section of another colour begins with a wave of its own colour (the why section: over the bottom of the photo) */
+/* a section of another colour begins with a wave of its own colour (the apartments: over the bottom of the photo) */
 .shore{background:var(--shore)}
-.hero + .sec::before,.shore::before,.deep::before,.bottom::before{content:"";position:absolute;left:0;right:0;bottom:calc(100% - 1px);height:clamp(22px,3vw,40px);background:inherit;-webkit-mask:var(--wave) center/100% 100% no-repeat;mask:var(--wave) center/100% 100% no-repeat;pointer-events:none}
+.hero + .sec::before,.deep + .sec::before,.shore::before,.deep::before,.bottom::before{content:"";position:absolute;left:0;right:0;bottom:calc(100% - 1px);height:clamp(22px,3vw,40px);background:inherit;-webkit-mask:var(--wave) center/100% 100% no-repeat;mask:var(--wave) center/100% 100% no-repeat;pointer-events:none}
+/* the one below the photo glides like its shore (the strip is wider than the page: where that cannot be cut off, it stays still) */
+@supports (overflow:clip){
+  .hero + .sec{overflow-x:clip}
+  .hero + .sec::before{right:auto;width:150%;-webkit-mask:var(--wave) 0 0/66.6667% 100% repeat-x;mask:var(--wave) 0 0/66.6667% 100% repeat-x;animation:alongH 46s linear infinite}
+}
 
 /* ---------- why Levanto: a magazine feature ----------
    The headline against white space, then the eight reasons as a numbered list in two columns. Each reason has its picture
@@ -127,7 +145,6 @@ details[open] > summary > .more{transform:rotate(45deg);background:var(--espress
    Hairlines instead of boxes, four type sizes (headline, titles, text, numbers). */
 .why-head{display:flex;flex-direction:column;align-items:flex-start;gap:22px}
 .why-head .why-eye{line-height:1.2}
-.why-eye::before{content:"";width:34px;height:1px;background:currentColor;opacity:.6}
 /* (the leading leaves room between a descender and a dot below it: "Pourquoi / choisir") */
 .why-head .why-title{font-size:clamp(44px,6.6vw,84px);line-height:1.04;letter-spacing:-.012em;max-width:14ch}
 
@@ -335,7 +352,25 @@ details[open] > summary > .more{transform:rotate(45deg);background:var(--espress
 .fit .ic{flex:0 0 auto;width:19px;height:19px}
 .req-apt .fit{padding:11px 14px;background:#f1dcb6;color:var(--espresso)}
 .bk-form .fit{grid-column:1/-1;color:#f6cf9a}
-.apts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:60px 36px}
+.apts{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:60px 36px}
+.apts > .apt-card{grid-column:span 2}
+.apts > .apt-card.lead{grid-column:span 3}
+.apt-card.lead h3{font-size:38px}
+.lead .price b{font-size:26px}
+/* a place on a row of its own: the picture on the left, the rest beside it. One let by the month, and on a wide screen a
+   large one whose neighbour the number of guests has hidden */
+.apts > .apt-card.wide{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);column-gap:36px;align-items:center}
+.apt-card.wide .b{padding-top:0;max-width:560px}
+@media (min-width:1011px){
+  .apt-card.lead .foot{flex-direction:row;align-items:center;justify-content:space-between}
+  .apts:not(:has(> .lead:not([hidden]) ~ .lead:not([hidden]))) > .lead{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:36px;align-items:center}
+  .apts:not(:has(> .lead:not([hidden]) ~ .lead:not([hidden]))) > .lead .b{padding-top:0}
+}
+/* (two columns: only where nothing else would stand beside it) */
+@media (min-width:641px) and (max-width:1010px){
+  .apts:not(:has(> .lead:not([hidden]) ~ .apt-card:not([hidden],.wide))) > .lead{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:36px;align-items:center}
+  .apts:not(:has(> .lead:not([hidden]) ~ .apt-card:not([hidden],.wide))) > .lead .b{padding-top:0}
+}
 .apt-card{display:flex;flex-direction:column;min-width:0}
 .apt-card .phw{position:relative;overflow:hidden;background:var(--shore)}
 .apt-card .ph{position:relative;display:block;width:100%;aspect-ratio:3/2;border:0;padding:0;margin:0;background:var(--shore);cursor:pointer;font:inherit;color:var(--light);overflow:hidden}
@@ -366,7 +401,7 @@ details[open] > summary > .more{transform:rotate(45deg);background:var(--espress
 .price b{font-family:var(--serif);font-size:21px;font-weight:400;color:var(--espresso)}
 .specs{list-style:none;margin:0;padding:12px 0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 16px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);font-size:14px;font-weight:500;color:var(--espresso)}
 .specs li{display:inline-flex;align-items:center;gap:7px;white-space:nowrap;min-width:0}
-.specs.short{grid-template-columns:repeat(4,minmax(0,1fr))}
+.specs.short{grid-template-columns:repeat(3,minmax(0,1fr)) minmax(min-content,1fr)}
 .specs .ic{width:18px;height:18px;color:var(--caramel)}
 .amen{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
 .amen li{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:50%;background:var(--shore);color:var(--deep)}
@@ -392,7 +427,7 @@ details[open] > summary > .more{transform:rotate(45deg);background:var(--espress
 .guest-more{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:clamp(32px,6vw,80px);margin-top:clamp(64px,7vw,96px)}
 
 /* ---------- the deep sea: the band with the booking form, and the page for hosts ---------- */
-.deep{background:var(--abyss);color:rgba(243,232,217,.88);--line:rgba(243,232,217,.22)}
+.deep{background:var(--abyss);--coral:#ee8160;color:rgba(243,232,217,.88);--line:rgba(243,232,217,.22)}
 .deep h1,.deep h2,.deep h3,.deep h4{color:var(--cream)}
 .deep .eyebrow{color:var(--seafoam)}
 .deep .ico{background:rgba(183,200,190,.16);color:var(--seafoam)}
@@ -462,6 +497,8 @@ dialog.req:focus{outline:0}
 dialog.req[data-served]{position:fixed;inset:0;margin:auto;z-index:30}
 .jump{display:none}
 dialog.req::backdrop{background:rgba(51,36,27,.55);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+dialog.req[open]::backdrop{animation:veil .4s ease-out}
+@keyframes veil{from{opacity:0}}
 .req-xf{display:contents} /* (a form of the dialog: the button closes it even before, or without, the script) */
 .req-x{position:absolute;right:12px;top:12px;z-index:3;width:40px;height:40px;border-radius:50%;border:0;background:rgba(251,247,241,.94);color:var(--espresso);display:flex;align-items:center;justify-content:center;cursor:pointer}
 .req-x:hover{background:var(--cream)}
@@ -522,6 +559,7 @@ dialog.req::backdrop{background:rgba(51,36,27,.55);-webkit-backdrop-filter:blur(
 
 /* ---------- responsive ---------- */
 @media (max-width:1120px){
+  .bk-form label{letter-spacing:.06em}
   .top .in{gap:16px}
   .mainnav{gap:0}
   .mainnav a{padding:8px 7px;letter-spacing:.12em}
@@ -540,20 +578,24 @@ dialog.req::backdrop{background:rgba(51,36,27,.55);-webkit-backdrop-filter:blur(
   .mainnav{display:none;position:absolute;left:0;right:0;top:100%;background:var(--cream);border-bottom:1px solid var(--line);flex-direction:column;padding:6px var(--pad) 18px}
   .mainnav.open{display:flex}
   .mainnav a{padding:14px 2px;font-size:13px;border-bottom:1px solid var(--line2)}
-  .mainnav a.on{border-bottom-color:var(--caramel)}
+  .mainnav a.on{border-bottom-color:var(--coral)}
   .mainnav .nav-book{display:block;color:var(--deep)}
   .tiles.hsteps{grid-template-columns:repeat(2,minmax(0,1fr))}
   .bk-form{grid-template-columns:repeat(2,minmax(0,1fr))}
   .bk-form .bk-apt,.bk-form .btn{grid-column:1/-1}
   .apts{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .apts > .apt-card,.apts > .apt-card.lead{grid-column:auto}
+  .apts > .apt-card.wide{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .apt-card.lead h3{font-size:30px}
   .routes{grid-template-columns:1fr}
 }
 @media (max-width:940px){
   .hero{grid-template-columns:1fr;min-height:0}
   .hero-art{height:clamp(280px,64vw,520px)}
   .hero-art img{object-position:26% 50%}
-  .hero-art::before,.hero-art::after{top:auto;left:0;right:0;bottom:-1px;width:auto;height:44px;-webkit-mask-image:var(--shore-h);mask-image:var(--shore-h)}
-  .hero-art::before{right:0;bottom:7px}
+  .hero-art::before,.hero-art::after{top:auto;left:0;right:auto;bottom:-6px;width:150%;height:49px;-webkit-mask:var(--shore-h) 0 0/66.6667% 100% repeat-x;mask:var(--shore-h) 0 0/66.6667% 100% repeat-x;animation-name:alongH,swellH}
+  /* (the foam's strip reaches below the photo as well: its straight edge would show under the sand) */
+  .hero-art::before{height:57px;-webkit-mask-size:66.6667% 49px;mask-size:66.6667% 49px}
   .hero-in{padding:30px var(--pad) 64px}
   .practical,.guest-more{grid-template-columns:1fr}
   .tiles.feats{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -603,7 +645,14 @@ dialog.req::backdrop{background:rgba(51,36,27,.55);-webkit-backdrop-filter:blur(
   .line::before{left:6px;right:auto;top:14px;bottom:14px;border-top:0;border-left:2px dashed var(--caramel)}
   .line li{flex:none;padding:7px 0 7px 30px;flex-direction:row;justify-content:space-between;align-items:baseline;text-align:left;gap:12px}
   .line li::before{left:0;top:50%;margin:-7px 0 0}
-  .apts{grid-template-columns:1fr}
+  .apts{grid-template-columns:minmax(0,1fr)}
+  .apts > .apt-card.wide{display:flex;align-items:stretch}
+  .apt-card.wide .b{padding-top:20px;max-width:none}
+  /* large on a phone: from edge to edge, and taller */
+  .lead .phw{margin:0 calc(var(--pad) * -1)}
+  .lead .ph{aspect-ratio:6/5}
+  .apt-card.lead .tags{left:var(--pad)}
+  .apt-card.lead h3{font-size:34px}
   .apt-card .foot{flex-direction:column;align-items:stretch}
   .apt-card .foot .btn{width:100%}
   .fgrid{grid-template-columns:1fr 1fr}
@@ -626,20 +675,25 @@ dialog.req::backdrop{background:rgba(51,36,27,.55);-webkit-backdrop-filter:blur(
   .lv:has(> dialog.req[data-served]){display:flex;flex-direction:column}
   .lv > .top{order:-2}
   .lv > dialog.req[data-served]{order:-1;position:static;width:auto;height:auto;max-height:none;margin:0;overflow:visible;box-shadow:none}
+  dialog.req[data-served] .req-grid{max-height:none}
+  dialog.req[data-served] .req-apt,dialog.req[data-served] .req-side{overflow:visible}
+  #apartments noscript .fineprint{margin:0 0 28px}
   .mainnav{display:flex;position:static;flex-direction:row;flex-wrap:wrap;border:0;padding:0;background:none}
   .mainnav a{padding:8px 7px;font-size:12px;border-bottom:1.5px solid transparent}
   .top .in{flex-wrap:wrap}
 }
 @media (prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}
-  .skel .ph,.skel .b i,.tile p,.acc details > p,.checks{animation:none}
+  .skel .ph,.skel .b i,.tile p,.acc details > p,.checks,.hero-art::before,.hero-art::after,.hero + .sec::before,dialog.req[open]::backdrop{animation:none}
+  .top .brand svg{transition:none}
   .shot-nav{transition:none}
 }
 @media print{
   .top,.hero .actions,.pick,.req,.menu-btn,.apt-card .foot .btn,.shot-nav,.shot-count,.book,.back,.more,.hero-art::before,.hero-art::after{display:none!important}
   /* the page for hosts runs no script that could open its folded texts for the printer */
   details:not([open])::details-content{content-visibility:visible}
-  .hero + .sec::before,.shore::before,.deep::before,.bottom::before{display:none}
+  .tile p,.acc details > p,.checks{animation:none} /* (paper would get their first moment, in which they are not to be seen yet) */
+  .hero + .sec::before,.deep + .sec::before,.shore::before,.deep::before,.bottom::before{display:none}
   .sec{padding:24px 0}
   .deep{background:none;color:var(--fg2);--line:#d8c6b0}
   .deep h1,.deep h2,.deep h3,.deep h4{color:var(--fg)}

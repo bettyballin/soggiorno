@@ -1329,6 +1329,21 @@ test("the start page leaves with its apartments: the browser's own cards, the li
   assert.equal(cards.slug({ id: 3, name: "日本" }), "3"); assert.equal(aptNumber(cards.slug({ id: 3, name: "日本" })), 3);
 });
 
+const cardsIn = lang => readCards()({ texts: T, lang: () => lang, sampleRequests: () => false, href: () => "" });
+
+test("the order of the page and of the cards: apartments first, the villas large, and nothing moves for who wants no movement", () => {
+  assert.deepEqual([...html.matchAll(/<section class="[^"]*" id="(\w+)"/g)].map(m => m[1]), ["top", "apartments", "book", "why", "guests"]);
+  assert.deepEqual([...html.slice(html.indexOf('id="nav"'), html.indexOf("</nav>")).matchAll(/href="#(\w+)"/g)].map(m => m[1]), ["apartments", "why", "guests", "book"]);
+  const { arrange } = cardsIn("en"), pool = { features: ["pool"] }, shown = apts => { const { order, shape } = arrange(apts); return order.map(a => a.id + shape(a)).join(","); };
+  assert.equal(shown([{ id: 1 }, { id: 2, min_nights: L.LONG_STAY }, { id: 3, ...pool }, { id: 4, min_nights: 3 }, { id: 5, ...pool }, { id: 6, ...pool }]), "3 lead,5 lead,1,4,6,2 wide");
+  assert.equal(shown([{ id: 1, min_nights: L.LONG_STAY - 1 }, { id: 2, ...pool, min_nights: L.LONG_STAY }]), "1,2 wide", "a pool does not make a place let by the month a large one");
+  assert.equal(shown([]), "");
+  // every endless movement of the style sheet is switched off again under reduced motion, and the script asks before it moves anything
+  const css = fs.readFileSync("public/levanto.css", "utf8"), script = fs.readFileSync("public/levanto.js", "utf8"), calm = css.slice(css.lastIndexOf("@media (prefers-reduced-motion:reduce)"), css.indexOf("@media print", css.lastIndexOf("@media (prefers-reduced-motion:reduce)")));
+  for (const s of [".hero-art::before", ".hero-art::after", ".hero + .sec::before", "dialog.req[open]::backdrop", ".top .brand svg{transition:none}"]) assert.ok(calm.includes(s), s);
+  assert.match(script, /if \(!step \|\| calm\.matches\) return;/); assert.match(script, /!dlg\.animate \|\| calm\.matches/);
+});
+
 test("every sample apartment has a preview picture in the shape link previews want", () => {
   for (const a of publicList().apartments.filter(x => x.sample)) {
     const s = shareImage(a.photos[0].src);
@@ -1467,7 +1482,9 @@ test("the server sends the start page in the right language with strict headers,
   const front = await (await get("/?lang=de")).text(), inPage = JSON.parse(/<script type="application\/json" id="aptsData">([\s\S]*?)<\/script>/.exec(front)[1]);
   assert.deepEqual(inPage, list, "the same list as from the API");
   const links = [...front.matchAll(/<a class="btn" href="(\/apartments\/(\d+)-[\w-]+\?lang=de)" data-open="(\d+)"/g)];
-  assert.deepEqual(links.map(m => +m[2]), list.apartments.map(a => a.id));
+  // the villas with a pool first, the flat let by the month last
+  assert.deepEqual(links.map(m => +m[2]), Array.from(cardsIn("de").arrange(list.apartments).order, a => a.id));
+  assert.deepEqual([...front.matchAll(/<article class="apt-card (lead|wide)" id="apt-(\d+)"/g)].map(m => [m[1], list.apartments.find(a => a.id === +m[2]).name]), [["lead", "Villa Mesco"], ["lead", "Villa Nespolo"], ["wide", "Bonassola"]]);
   for (const [, to, id] of links) {
     const one = await get(to), page = await one.text(), a = list.apartments.find(x => x.id === +id);
     assert.equal(one.status, 200, to); assert.equal(one.headers.get("content-security-policy"), csp, to); assert.equal(one.headers.get("cache-control"), "no-cache", to);

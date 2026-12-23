@@ -101,14 +101,25 @@
       : `<div class="ph shots" data-open="${a.id}" tabindex="-1" aria-hidden="true">${imgs}</div>`) + more;
   }
 
+  /**
+   * The order of the list, and the shape of each card. Up to two places with a pool come first and large ("lead"); a
+   * place let by the month comes last, on a row of its own ("wide"); the others keep the order they arrived in.
+   */
+  const LEADS = 2, BY_MONTH = 30; // (30 nights: LONG_STAY in src/listing.js)
+  function arrange(apts) {
+    const month = apts.filter(a => a.min_nights >= BY_MONTH), rest = apts.filter(a => !month.includes(a));
+    const lead = rest.filter(a => (a.features || []).includes("pool")).slice(0, LEADS);
+    return { order: [...lead, ...rest.filter(a => !lead.includes(a)), ...month], shape: a => (lead.includes(a) ? " lead" : month.includes(a) ? " wide" : "") };
+  }
+
   /** One apartment of the list. The link leads to the apartment's own address; with the script the details open in the page. */
-  function card(a) {
+  function card(a, shape) {
     const feats = a.features || [];
     // The photos open the dialog for the mouse only; keyboard and screen reader use the link below, which is
     // described by the apartment's name. The labels on the photo stay outside the hidden strip.
     // The description is left to the dialog; the CIN stays on the card, as every advert must show it.
     const way = wayOf(a), label = way === "book" ? t("details_book") : way === "contact" ? t("details_contact") : way === "ask" ? t("details_btn") : t("details_only");
-    return `<article class="apt-card" id="apt-${a.id}">
+    return `<article class="apt-card${shape}" id="apt-${a.id}">
       <div class="phw">${photos(a, false)}${tags(a)}</div>
       <div class="b">
         <div class="head"><h3 id="apt-${a.id}-n">${esc(a.name)}</h3>${price(a)}</div>
@@ -122,7 +133,8 @@
   /** The whole list, or the line that says it is empty. A card that cannot be written is left out (`failed` hears of it): it must not take the others with it. */
   function cardsOf(apts, failed) {
     if (!apts.length) return `<div class="apts-msg"><span class="ico">${icon("home", "lg")}</span><p><b>${esc(t("apts_empty_t"))}</b></p></div>`;
-    return apts.map(a => { try { return card(a); } catch (e) { failed(a, e); return ""; } }).join("\n");
+    const { order, shape } = arrange(apts);
+    return order.map(a => { try { return card(a, shape(a)); } catch (e) { failed(a, e); return ""; } }).join("\n");
   }
 
   /* ---------- the details ---------- */
@@ -170,6 +182,6 @@
     return { title: t("apt_title", { name: a.name, town: a.town || "Levanto" }), desc: desc || t("meta_desc"), photo: first ? first.src : "", alt: first ? shotAlt(a, first) : a.name };
   }
 
-  return { esc, icon, t, tn, money, slug, LOCALE, wayOf, bookable, contactable, canAsk, pickable, preview, shots, cardsOf, details, headOf };
+  return { esc, icon, t, tn, money, slug, LOCALE, wayOf, bookable, contactable, canAsk, pickable, preview, shots, arrange, cardsOf, details, headOf };
   }, { slug });
 })(typeof window !== "undefined" ? window : globalThis);

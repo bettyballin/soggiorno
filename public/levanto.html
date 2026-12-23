@@ -69,8 +69,8 @@
   <div class="in">
     <a class="brand" href="/" aria-label="6venti · Levanto · Cinque Terre"><svg width="34" height="34" aria-hidden="true"><use href="#i-logo"></use></svg><span class="wm"><b>6</b>venti</span><span class="place">Levanto · Cinque Terre</span></a>
     <nav class="mainnav" id="nav" aria-label="Sections" data-i18n-attr="aria-label:nav_label">
-      <a href="#why" data-i18n="nav_why">Why Levanto</a>
       <a href="#apartments" data-i18n="nav_apts">Apartments</a>
+      <a href="#why" data-i18n="nav_why">Why Levanto</a>
       <a href="#guests" data-i18n="nav_guests">Guests</a>
       <a class="nav-book" href="#book" data-book-link hidden data-i18n="nav_book">Book</a>
     </nav>
@@ -102,6 +102,53 @@
       <a class="btn big" href="#apartments"><span data-i18n="hero_cta">See the apartments</span><svg class="ic" aria-hidden="true"><use href="#i-next"></use></svg></a>
       <a class="btn ghost big" href="#why" data-i18n="hero_cta2">Why Levanto</a>
     </div>
+  </div>
+</section>
+
+<!-- ================= apartments ================= -->
+<section class="sec" id="apartments" aria-labelledby="apts-h">
+  <div class="wrap">
+    <div class="intro">
+      <p class="eyebrow" data-i18n="apts_eyebrow">Apartments</p>
+      <h2 id="apts-h" data-i18n="apts_title">Apartments and villas in Levanto</h2>
+    </div>
+    <noscript><p class="fineprint" data-i18n="apts_noscript">Booking and the further photos need JavaScript. Please switch it on in your browser.</p></noscript>
+    <p class="notice info apts-flash" id="aptsFlash" role="status" hidden></p>
+    <!-- how many guests: hides the apartments that are too small (shown once the list is there) -->
+    <div class="pick" id="pick" hidden>
+      <label><svg class="ic" aria-hidden="true"><use href="#i-users"></use></svg><span data-i18n="rq_pax">Guests</span><select id="pickPax"></select></label>
+      <span class="pick-n" id="pickN" role="status"></span>
+    </div>
+    <!-- the server puts the cards here before it sends the page (src/startPage.js); the placeholders are for a page without them -->
+    <div class="apts" id="apts"><!--apts-->
+      <div class="apt-card skel" aria-hidden="true"><div class="ph"></div><div class="b"><i></i><i></i><i></i></div></div>
+      <div class="apt-card skel" aria-hidden="true"><div class="ph"></div><div class="b"><i></i><i></i><i></i></div></div>
+      <div class="apt-card skel" aria-hidden="true"><div class="ph"></div><div class="b"><i></i><i></i><i></i></div></div>
+    <!--/apts--></div>
+    <p class="sr-only" id="aptsStatus" role="status"></p>
+    <p class="fineprint" id="aptsNote" hidden></p>
+  </div>
+</section>
+
+<!-- ================= booking: apartment, dates and guests, then on to the hosts' booking page (shown when an apartment has one) ================= -->
+<section class="sec deep book" id="book" aria-labelledby="book-h" hidden>
+  <div class="wrap">
+    <div class="intro">
+      <p class="eyebrow" data-i18n="nav_book">Book</p>
+      <h2 id="book-h" data-i18n="bk_title">When are you coming?</h2>
+    </div>
+    <form class="bk-form" id="bkForm" novalidate>
+      <label class="bk-apt"><span data-i18n="bk_apt">Apartment</span><select id="bkApt" name="apartment"><option value="" data-i18n="bk_choose">Choose an apartment</option></select></label>
+      <label><span data-i18n="rq_from">Arrival</span><input type="date" id="bkFrom" name="checkin"></label>
+      <label><span data-i18n="rq_to">Departure</span><input type="date" id="bkTo" name="checkout"></label>
+      <label><span data-i18n="bk_adults">Adults</span><select id="bkAdults" name="adults"></select></label>
+      <label><span data-i18n="bk_children">Children</span><select id="bkChildren" name="children"></select></label>
+      <button class="btn big" id="bkGo" aria-describedby="bkHint"><span data-i18n="bk_go">Check availability</span><svg class="ic" aria-hidden="true"><use href="#i-next"></use></svg></button>
+      <p class="fit" id="bkFit" role="status" hidden><svg class="ic" aria-hidden="true"><use href="#i-users"></use></svg><span></span></p>
+      <p class="err" id="bkErr" role="alert"></p>
+    </form>
+    <p class="bk-done" id="bkDone" role="status"></p>
+    <p class="fineprint" id="bkHint" data-i18n="bk_hint">Opens the hosts' booking page in a new tab. Price, booking and payment are there.</p>
   </div>
 </section>
 
@@ -236,53 +283,6 @@
   </div>
 </section>
 
-<!-- ================= apartments ================= -->
-<section class="sec" id="apartments" aria-labelledby="apts-h">
-  <div class="wrap">
-    <div class="intro">
-      <p class="eyebrow" data-i18n="apts_eyebrow">Apartments</p>
-      <h2 id="apts-h" data-i18n="apts_title">Apartments and villas in Levanto</h2>
-    </div>
-    <noscript><p class="fineprint" data-i18n="apts_noscript">Booking and the further photos need JavaScript. Please switch it on in your browser.</p></noscript>
-    <p class="notice info apts-flash" id="aptsFlash" role="status" hidden></p>
-    <!-- how many guests: hides the apartments that are too small (shown once the list is there) -->
-    <div class="pick" id="pick" hidden>
-      <label><svg class="ic" aria-hidden="true"><use href="#i-users"></use></svg><span data-i18n="rq_pax">Guests</span><select id="pickPax"></select></label>
-      <span class="pick-n" id="pickN" role="status"></span>
-    </div>
-    <!-- the server puts the cards here before it sends the page (src/startPage.js); the placeholders are for a page without them -->
-    <div class="apts" id="apts"><!--apts-->
-      <div class="apt-card skel" aria-hidden="true"><div class="ph"></div><div class="b"><i></i><i></i><i></i></div></div>
-      <div class="apt-card skel" aria-hidden="true"><div class="ph"></div><div class="b"><i></i><i></i><i></i></div></div>
-      <div class="apt-card skel" aria-hidden="true"><div class="ph"></div><div class="b"><i></i><i></i><i></i></div></div>
-    <!--/apts--></div>
-    <p class="sr-only" id="aptsStatus" role="status"></p>
-    <p class="fineprint" id="aptsNote" hidden></p>
-  </div>
-</section>
-
-<!-- ================= booking: apartment, dates and guests, then on to the hosts' booking page (shown when an apartment has one) ================= -->
-<section class="sec deep book" id="book" aria-labelledby="book-h" hidden>
-  <div class="wrap">
-    <div class="intro">
-      <p class="eyebrow" data-i18n="nav_book">Book</p>
-      <h2 id="book-h" data-i18n="bk_title">When are you coming?</h2>
-    </div>
-    <form class="bk-form" id="bkForm" novalidate>
-      <label class="bk-apt"><span data-i18n="bk_apt">Apartment</span><select id="bkApt" name="apartment"><option value="" data-i18n="bk_choose">Choose an apartment</option></select></label>
-      <label><span data-i18n="rq_from">Arrival</span><input type="date" id="bkFrom" name="checkin"></label>
-      <label><span data-i18n="rq_to">Departure</span><input type="date" id="bkTo" name="checkout"></label>
-      <label><span data-i18n="bk_adults">Adults</span><select id="bkAdults" name="adults"></select></label>
-      <label><span data-i18n="bk_children">Children</span><select id="bkChildren" name="children"></select></label>
-      <button class="btn big" id="bkGo" aria-describedby="bkHint"><span data-i18n="bk_go">Check availability</span><svg class="ic" aria-hidden="true"><use href="#i-next"></use></svg></button>
-      <p class="fit" id="bkFit" role="status" hidden><svg class="ic" aria-hidden="true"><use href="#i-users"></use></svg><span></span></p>
-      <p class="err" id="bkErr" role="alert"></p>
-    </form>
-    <p class="bk-done" id="bkDone" role="status"></p>
-    <p class="fineprint" id="bkHint" data-i18n="bk_hint">Opens the hosts' booking page in a new tab. Price, booking and payment are there.</p>
-  </div>
-</section>
-
 <!-- ================= for guests: three steps and the details behind them ================= -->
 <section class="sec shore" id="guests" aria-labelledby="guests-h">
   <div class="wrap">
@@ -325,7 +325,7 @@
       <a class="brand" href="/" aria-label="6venti · Levanto · Cinque Terre"><svg width="40" height="40" aria-hidden="true"><use href="#i-logo"></use></svg><span class="wm"><b>6</b>venti</span><span class="place">Levanto · Cinque Terre</span></a>
       <p data-i18n="f_tag">Apartments in Levanto, rented out by their hosts.</p>
     </div>
-    <nav class="fcol" aria-label="Levanto" data-i18n-attr="aria-label:f_c1"><b data-i18n="f_c1">Levanto</b><a href="#why" data-i18n="nav_why">Why Levanto</a><a href="#apartments" data-i18n="nav_apts">Apartments</a></nav>
+    <nav class="fcol" aria-label="Levanto" data-i18n-attr="aria-label:f_c1"><b data-i18n="f_c1">Levanto</b><a href="#apartments" data-i18n="nav_apts">Apartments</a><a href="#why" data-i18n="nav_why">Why Levanto</a></nav>
     <nav class="fcol" aria-label="Guests" data-i18n-attr="aria-label:f_c2"><b data-i18n="f_c2">Guests</b><a href="#book" data-book-link hidden data-i18n="nav_book">Book</a><a href="#guests" data-i18n="f_how">How it works</a><a href="#faq" data-i18n="f_faq">Questions</a><a href="/legal/privacy-guest.html" id="privacyLink" data-i18n="f_privacy">Privacy notice</a></nav>
     <nav class="fcol" aria-label="Hosts" data-i18n-attr="aria-label:f_c3"><b data-i18n="f_c3">Hosts</b><a href="/for-hosts" id="hostsLink" data-lang-link data-i18n="f_hosts">For hosts</a><a href="/host" data-i18n="host_login">Host login</a><a href="/tenant-login" data-i18n="f_tenant">Tenant login</a></nav>
   </div>

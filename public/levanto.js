@@ -214,7 +214,7 @@
   }
   /** Takes over a list of apartments: the one in the page, or the server's answer. */
   function takeList(d) {
-    state.apts = (Array.isArray(d.apartments) ? d.apartments : []).filter(a => a && Number.isInteger(a.id) && typeof a.name === "string");
+    state.apts = C.arrange((Array.isArray(d.apartments) ? d.apartments : []).filter(a => a && Number.isInteger(a.id) && typeof a.name === "string")).order; // (the booking form's list in the order of the cards)
     state.sampleRequests = d.sample_requests === true; state.failed = false;
   }
   /** The list that came with the page, if it did (src/startPage.js). */
@@ -248,6 +248,11 @@
     const n = state.apts ? state.apts.length : 0;
     $("aptsStatus").textContent = state.failed ? t("apts_error") : n ? tn("apts_count", n) : t("apts_empty_t");
     arrived();
+    // the cards push down what is below them: who came to a section by its address (/#why) and has not moved since stays there
+    const place = !state.moved && /^#[a-z]+$/.test(location.hash) && document.querySelector("main > section" + location.hash);
+    // (once more two frames later: the browser's own glide to the section may still have been on its way)
+    const go = () => { if (!state.moved && place.getClientRects().length) place.scrollIntoView({ behavior: "instant" }); };
+    if (place) { go(); requestAnimationFrame(() => requestAnimationFrame(go)); }
   }
   /** "Try again": the message stays, with the button switched off, until the answer is there. */
   async function retry() {
@@ -624,17 +629,36 @@
     $("rqMsg").value = state.drafts[a.id] || "";
     $("rqOk").checked = false; $("rqWeb").value = ""; $("rqPax").value = "";
     renderDialogApt(); fillGuests(a); renderFit(); updateStay(); renderTaken(); loadTaken(a);
+    const from = opener && opener.closest(".apt-card")?.querySelector(".phw").getBoundingClientRect(); // (measured before the dialog takes the page's scrollbar away)
     if (dlg.hasAttribute("data-served")) { dlg.removeAttribute("data-served"); dlg.removeAttribute("open"); } // it came open with the page: now as a real dialog
     if (!dlg.open) { if (dlg.showModal) dlg.showModal(); else dlg.setAttribute("open", ""); dlg.focus(); }
     document.documentElement.style.overflow = "hidden";
     $("reqApt").scrollTop = 0; dlg.scrollTop = 0; dlg.querySelector(".req-side").scrollTop = 0;
     const strip = $("reqApt").querySelector(".shots");
     if (strip) { if (at) { showShot(strip, at, true); shotMoved(strip); } else warm(strip, 0); }
+    if (from) grow(dlg, from);
     // an entry of its own in the history, so that Back closes the dialog instead of leaving the page
     if (aptInAddress() !== a.id) history.pushState({ lvApt: a.id }, "", aptUrl(a));
     else if (location.hash) history.replaceState(history.state, "", aptUrl(a)); // an older link (/#apt-12): from here on the apartment's own address
     setHead();
     return true;
+  }
+  /**
+   * The photo of the card grows into the dialog: the dialog starts where the card's photo is, in its size and cut to its
+   * own photo, and unfolds from there. Only for the eye: it is open and works from the first moment. Where the card shows
+   * another shape (the large ones on a phone are taller), the photo fills it and is cut at the sides, as on the card.
+   */
+  let growing = null;
+  function grow(dlg, from) {
+    const photo = $("reqApt").querySelector(".phw");
+    if (growing) growing.cancel(); // (closed and opened again within the half second: the sizes below are those at rest)
+    if (!photo || !dlg.animate || calm.matches || from.bottom < 0 || from.top > window.innerHeight) return;
+    const d = dlg.getBoundingClientRect(), p = photo.getBoundingClientRect(), s = Math.max(from.width / p.width, from.height / p.height);
+    const x = (p.width - from.width / s) / 2, y = (p.height - from.height / s) / 2, left = p.left - d.left + x, top = p.top - d.top + y; // (what is cut off, and where the rest begins in the dialog)
+    growing = dlg.animate([
+      { transformOrigin: "0 0", transform: `translate(${from.left - d.left - left * s}px, ${from.top - d.top - top * s}px) scale(${s})`, clipPath: `inset(${top}px ${d.right - p.right + x}px ${d.bottom - p.bottom + y}px ${left}px)` },
+      { transformOrigin: "0 0", transform: "none", clipPath: "inset(-90px)" }, // (room for its shadow)
+    ], { duration: 480, easing: "cubic-bezier(.22,.8,.24,1)" });
   }
   function closeApt() { const dlg = $("req"); if (dlg.open) { if (dlg.close) dlg.close(); else { dlg.removeAttribute("open"); onClosed(); } } }
   function onClosed() {
@@ -798,29 +822,45 @@
       place(cur);
       if (cur !== want) frame = requestAnimationFrame(tick);
     }
+    /** The browser's own way of keeping the place (scroll anchoring) is switched off for this one change. */
+    function holdStill() { const s = document.documentElement.style; s.overflowAnchor = "none"; requestAnimationFrame(() => { s.overflowAnchor = ""; }); }
     function follow() {
       if (!live) return;
       read();
       if (cur !== want && !frame) { then = performance.now(); frame = requestAnimationFrame(tick); }
     }
+    // Where the visitor is: before the map, on it (and at which step) or past it. Noted while the page scrolls, because after
+    // a turn of the phone it is too late to look: the apartments above the map stand in other columns then, and everything
+    // below them has moved by several windows.
+    const wideNow = () => document.documentElement.clientWidth;
+    let width = wideNow(), spot = { side: -1, step: 0 };
+    function note() {
+      if (wideNow() !== width) return; // the page is laid out anew already, and sync() has not seen it yet
+      const r = root.getBoundingClientRect();
+      spot = { side: r.bottom <= window.innerHeight / 2 ? 1 : r.top < under() + 2 ? 0 : -1, step: live ? want : spot.step };
+    }
+    /** Puts the step where the visitor was under the header again. */
+    const toStep = () => window.scrollBy({ top: root.getBoundingClientRect().top - pinned + spot.step / N * (root.offsetHeight - stage.offsetHeight), behavior: "instant" });
     function setLive(on) {
+      const turned = wideNow() !== width; width = wideNow();
       if (on) root.style.setProperty("--jtop", under() + "px"); // the stage begins under the header, whatever its height
-      if (on === live) { if (on) { measure(); follow(); if (!frame) place(cur); } return; }
+      if (on === live) { if (on) { measure(); if (turned && begun && !spot.side) { holdStill(); toStep(); } follow(); if (!frame) place(cur); } return; }
       // The map changes its height by several windows. The browser would keep the place one way only (scroll anchoring), so that
       // is switched off for this change and the place is kept here: who is past the map goes on seeing the same things, who is
-      // on a map that becomes still finds its beginning. (Not at the first switch: a scroll position that the browser has put
+      // on a map that becomes still finds its beginning, and the step they were at when it moves again. (Not at the first switch: a scroll position that the browser has put
       // back after a reload was taken with the stage on.)
-      const page = document.documentElement, was = root.getBoundingClientRect();
-      page.style.overflowAnchor = "none"; requestAnimationFrame(() => { page.style.overflowAnchor = ""; });
+      const was = root.getBoundingClientRect(); holdStill();
       live = on; root.classList.toggle("live", on);
       if (small) small.media = on ? "not all" : still.media; // from close by the small picture would be a blur
+      if (on) measure();
       if (begun) {
         const now = root.getBoundingClientRect();
-        if (was.bottom <= window.innerHeight / 2) window.scrollBy({ top: now.bottom - was.bottom, behavior: "instant" });
-        else if (!on && was.top < under()) window.scrollBy({ top: now.top - under(), behavior: "instant" });
+        if (spot.side > 0) window.scrollBy({ top: now.bottom - was.bottom, behavior: "instant" });
+        else if (!spot.side && on) toStep();
+        else if (!spot.side) window.scrollBy({ top: now.top - under(), behavior: "instant" });
       }
       if (on) {
-        measure(); read(); cur = want; shown = {}; place(cur);
+        read(); cur = want; shown = {}; place(cur);
       } else {
         cancelAnimationFrame(frame); frame = 0;
         layer.style.transform = ""; rail.setAttribute("viewBox", still.box); rail.style.removeProperty("--inv");
@@ -831,8 +871,8 @@
     // The stage is as high as the window with the browser's bars showing (100svh), so that height decides. The window's own
     // height grows and shrinks as a phone's toolbar hides and shows, and the map would switch on and off with it.
     const probe = document.createElement("div"); probe.className = "jprobe"; root.append(probe);
-    const sync = () => setLive(!calm.matches && !paper && probe.offsetHeight - under() >= 420);
-    window.addEventListener("scroll", follow, { passive: true });
+    const sync = () => { setLive(!calm.matches && !paper && probe.offsetHeight - under() >= 420); note(); };
+    window.addEventListener("scroll", () => { follow(); note(); }, { passive: true });
     window.addEventListener("resize", sync);
     if (calm.addEventListener) calm.addEventListener("change", sync);
     if (window.ResizeObserver) new ResizeObserver(sync).observe(card); // another language, larger text: another height of the card
@@ -870,7 +910,17 @@
     // a click beside the menu closes it, and so does a link in the bar that leads to a place on the page (the house, the name)
     document.addEventListener("click", e => { if (nav.classList.contains("open") && (!e.target.closest("#topbar") || e.target.closest('#topbar a[href^="#"]'))) closeMenu(); });
 
-    const bar = $("topbar"), onScroll = () => bar.classList.toggle("scrolled", window.scrollY > 8);
+    const bar = $("topbar"), needle = bar.querySelector(".brand svg");
+    // the compass in the bar turns with the page, the further the faster it moves, and swings back when it rests
+    let lastY = window.scrollY, pull = 0, rest = 0;
+    const onScroll = () => {
+      const y = window.scrollY, step = y - lastY; lastY = y;
+      bar.classList.toggle("scrolled", y > 8);
+      if (!step || calm.matches) return;
+      pull = pull * 0.75 + step * 0.25;
+      needle.style.rotate = Math.max(-60, Math.min(60, pull * 1.6)).toFixed(1) + "deg";
+      clearTimeout(rest); rest = setTimeout(() => { pull = 0; needle.style.rotate = "0deg"; }, 130);
+    };
     window.addEventListener("scroll", onScroll, { passive: true }); onScroll();
 
     // highlight the section in view in the top navigation
@@ -942,6 +992,7 @@
     window.addEventListener("beforeprint", () => document.querySelectorAll("main details:not([open])").forEach(d => { d.open = true; opened.push(d); }));
     window.addEventListener("afterprint", () => { for (const d of opened.splice(0)) d.open = false; });
 
+    for (const e of ["wheel", "touchmove", "keydown", "pointerdown"]) window.addEventListener(e, () => { state.moved = true; }, { passive: true, once: true });
     if (came) arrived(); else loadApts();
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
