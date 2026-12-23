@@ -48,10 +48,15 @@ It holds guests' data, so keep copies encrypted and off the server.
    really sent. Until then they are only written to the log.
 
 Updates: `deploy/shared-server/push.sh ubuntu@<server>` again. The container is replaced; the app is away for a few
-seconds. If `deploy/shared-server/Caddyfile` changed, run `join-caddy.sh` again as in step 3. Logs: `docker logs -f soggiorno-soggiorno-1`.
+seconds. If `deploy/shared-server/Caddyfile` or `redirect.Caddyfile` changed, run `join-caddy.sh` again as in step 3. Logs: `docker logs -f soggiorno-soggiorno-1`.
 
 ## Things to know
 
+- **An older address.** To let another address lead to the app (for example the one of the static copy), point its A
+  record at the server, remove an AAAA record that points elsewhere, set `REDIRECT_FROM=old.example.org` in `app.env`
+  and run `join-caddy.sh` again: http and https then answer with a permanent redirect, and links to the static copy's
+  language folders (`/de/apartments/9-name/`) reach the same page here. A redirect at the domain's registrar often
+  answers http only, because it has no certificate for the name.
 - **Names.** The service is called `soggiorno`, never `app`: a container answers to its service name on every network
   it is on, and the other stack's Caddy looks up its own site as `app`.
 - **The other project's updates** (`git pull`, `docker compose up -d --build app`) keep working: Compose reads the

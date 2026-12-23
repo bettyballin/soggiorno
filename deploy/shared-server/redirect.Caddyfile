@@ -1,0 +1,9 @@
+
+# An older address that leads to the app (REDIRECT_FROM in app.env; join-caddy.sh adds this block and fills in the name).
+REDIRECT_FROM_HERE {
+	# links to the static copy (scripts/build-pages.js) keep working: it has a folder per language,
+	# /de/apartments/9-name/ there is /apartments/9-name?lang=de here
+	@folder path_regexp folder ^/(it|en|de|fr)(/.*?)?/*$
+	redir @folder https://{$SOGGIORNO_DOMAIN}{re.folder.2}?lang={re.folder.1} 301
+	redir https://{$SOGGIORNO_DOMAIN}{uri} 301
+}
