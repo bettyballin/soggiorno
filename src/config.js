@@ -1,6 +1,8 @@
 import "dotenv/config";
 
 const env = (k, d) => (process.env[k] && process.env[k].trim()) || d;
+/** A number of days; anything else ("7 days") is reported and the default used, instead of a date that cannot be calculated later. */
+const days = (k, d) => { const n = Number(env(k, d)); if (n >= 0 && n <= 3650) return n; console.warn(`${k} is not a number of days, using ${d}`); return d; };
 /**
  * The one spelling of an e-mail address that host accounts are stored with and LISTING_HOSTS is compared in: Unicode
  * NFKC (look-alike letters such as the Kelvin sign become plain ones), no blanks around it, lower case.
@@ -25,7 +27,9 @@ export const cfg = {
   // Reminder job (cron, server timezone)
   reminderCron: env("REMINDER_CRON", "0 9 * * *"),
   // ID scans: delete this many days after check-in filing is done
-  idRetentionDays: +env("ID_RETENTION_DAYS", 3),
+  idRetentionDays: days("ID_RETENTION_DAYS", 3),
+  // Check-in links stop working this many days after departure (src/checkin.js)
+  guestLinkDays: days("GUEST_LINK_DAYS", 7),
   // AI (optional): anthropic | gemini | openai (openai = any OpenAI-compatible endpoint, incl. Ollama)
   aiProvider: env("AI_PROVIDER", ""),
   aiApiKey: env("AI_API_KEY", ""),
@@ -39,7 +43,7 @@ export const cfg = {
   adminEmail: env("ADMIN_EMAIL", ""),
   // Backups: directory + days to keep
   backupDir: env("BACKUP_DIR", "./data/backups"),
-  backupKeepDays: +env("BACKUP_KEEP_DAYS", 14),
+  backupKeepDays: days("BACKUP_KEEP_DAYS", 14),
   // Video identification: Jitsi Meet is free and needs no account; any https base works
   videoBase: env("VIDEO_BASE_URL", "https://meet.jit.si"),
   // Time zone used for deadlines and due dates

@@ -26,6 +26,17 @@ export function alloggiatiReadiness(booking) {
   return { guests, resolved, problems, ready: problems.length === 0 };
 }
 
+/**
+ * Who is in none of the reports sent to the police for a booking that counts as reported: a guest added, or given
+ * another name, afterwards. [] when no report was sent from here (the host set the booking to "filed" by hand).
+ */
+export function guestsNotFiled(booking, guests) {
+  if (booking.status !== "filed") return [];
+  const who = line => line.slice(14, 94); // surname and given names in the record (integrations/alloggiati.js)
+  const sent = db.prepare("SELECT payload FROM filings WHERE booking_id=? AND kind='alloggiati' AND status='sent'").all(booking.id).flatMap(f => JSON.parse(f.payload || "[]")).map(who);
+  return sent.length ? guests.filter(g => !sent.includes(who(allog.schedina(g, booking, {})))).map(g => `${g.surname} ${g.name}`) : [];
+}
+
 /** Returns { id, status, lines?, error?, problems? } and records a filings row (unless nothing could be prepared). */
 export async function fileAlloggiati(bookingId, { auto = false } = {}) {
   const bk = db.prepare("SELECT b.*, a.owner_id FROM bookings b JOIN apartments a ON a.id=b.apartment_id WHERE b.id=?").get(bookingId);

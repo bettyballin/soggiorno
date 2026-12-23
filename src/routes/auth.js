@@ -6,6 +6,7 @@ import { cfg, canonicalEmail } from "../config.js";
 import { DEFAULT_STEPS } from "../jobs/reminders.js";
 import { sendMail } from "../integrations/email.js";
 import { SAMPLE_OWNER, EMAIL } from "../listing.js";
+import { signIn, signedIn, signOut, signOutEverywhere } from "../logins.js";
 
 const r = Router();
 
@@ -35,7 +36,7 @@ r.post("/register", (req, res) => {
   const trialEnds = new Date(Date.now() + cfg.trialDays * 864e5).toISOString().slice(0, 10);
   const info = db.prepare("INSERT INTO owners (name,email,password_hash,plan,plan_status,trial_ends) VALUES (?,?,?,'trial','trialing',?)").run(name, email, bcrypt.hashSync(password, 10), trialEnds);
   db.prepare("INSERT INTO reminder_settings (owner_id, enabled, steps_json) VALUES (?,1,?)").run(info.lastInsertRowid, JSON.stringify(DEFAULT_STEPS));
-  req.session.ownerId = info.lastInsertRowid;
+  signIn(req, info.lastInsertRowid);
   res.json({ ok: true, owner: { id: info.lastInsertRowid, name, email } });
 });
 
@@ -44,7 +45,7 @@ r.post("/login", (req, res) => {
   const o = ownerByEmail(email);
   if (demoLocked(o)) return res.status(403).json({ error: DEMO_OFF }); // its address is public, so saying so gives nothing away
   if (!o || !bcrypt.compareSync(password || "", o.password_hash)) return res.status(401).json({ error: "wrong e-mail or password" });
-  req.session.ownerId = o.id;
+  signIn(req, o.id);
   res.json({ ok: true, owner: { id: o.id, name: o.name, email: o.email } });
 });
 
@@ -54,7 +55,11 @@ r.post("/forgot", async (req, res) => {
   if (o && !demoLocked(o)) {
     const t = crypto.randomBytes(24).toString("base64url");
     db.prepare("UPDATE owners SET reset_token=?, reset_expires=? WHERE id=?").run(t, new Date(Date.now() + 3600e3).toISOString(), o.id);
-    await sendMail({ ownerId: o.id, to: o.email, subject: "Reset your Soggiorno password", text: `Open this link within one hour to set a new password:\n${cfg.baseUrl}/reset/${t}\n\nIf you did not ask for this, ignore the e-mail.` });
+    // the link opens the account without the password, so the copy in the outbox goes without it: whoever is logged in
+    // for a moment, or has a copied cookie, could otherwise ask for a link, read it there and take the account over
+    const link = `${cfg.baseUrl}/reset/${t}`;
+    const sent = await sendMail({ ownerId: o.id, to: o.email, subject: "Reset your Soggiorno password", text: `Open this link within one hour to set a new password:\n${link}\n\nIf you did not ask for this, ignore the e-mail.`, logText: "A link to set a new password. It is not kept here." });
+    if (sent.mocked) console.log(`[password reset, no mail server set] ${link}`); // for whoever runs the server
   }
   res.json({ ok: true });
 });
@@ -64,17 +69,18 @@ r.post("/reset", (req, res) => {
   if (!o || demoLocked(o)) return res.status(400).json({ error: "link invalid or expired" });
   if (!password || password.length < 8) return res.status(400).json({ error: "password of 8+ characters required" });
   db.prepare("UPDATE owners SET password_hash=?, reset_token=NULL, reset_expires=NULL WHERE id=?").run(bcrypt.hashSync(password, 10), o.id);
-  req.session.ownerId = o.id;
+  signOutEverywhere(o.id); signIn(req, o.id);
   res.json({ ok: true });
 });
 r.post("/change-password", (req, res) => {
-  if (!req.session?.ownerId) return res.status(401).json({ error: "login required" });
-  const o = db.prepare("SELECT * FROM owners WHERE id=?").get(req.session.ownerId);
-  if (!o || demoLocked(o)) { req.session = null; return res.status(401).json({ error: "login required" }); }
+  const o = db.prepare("SELECT * FROM owners WHERE id=?").get(signedIn(req));
+  if (!o || demoLocked(o)) { signOut(req); return res.status(401).json({ error: "login required" }); }
   const { current, password } = req.body || {};
   if (!bcrypt.compareSync(current || "", o.password_hash)) return res.status(400).json({ error: "current password is wrong" });
   if (!password || password.length < 8) return res.status(400).json({ error: "password of 8+ characters required" });
-  db.prepare("UPDATE owners SET password_hash=? WHERE id=?").run(bcrypt.hashSync(password, 10), o.id);
+  // whoever knew the old password, or has a copied cookie or an unused reset link, is out; only this browser stays in
+  db.prepare("UPDATE owners SET password_hash=?, reset_token=NULL, reset_expires=NULL WHERE id=?").run(bcrypt.hashSync(password, 10), o.id);
+  signOutEverywhere(o.id); signIn(req, o.id);
   res.json({ ok: true });
 });
 
@@ -87,18 +93,19 @@ r.post("/tenant-login", (req, res) => {
   res.json({ ok: true, url: `/t/${t.token}` });
 });
 
-r.post("/logout", (req, res) => { req.session = null; res.json({ ok: true }); });
+r.post("/logout", (req, res) => { signOut(req); res.json({ ok: true }); });
 r.get("/me", (req, res) => {
-  let o = req.session.ownerId && db.prepare("SELECT id,name,email,lang FROM owners WHERE id=?").get(req.session.ownerId);
-  if (demoLocked(o)) { req.session = null; o = null; } // a session from before the switch, or from a copied cookie
+  let o = db.prepare("SELECT id,name,email,lang FROM owners WHERE id=?").get(signedIn(req));
+  if (demoLocked(o)) { signOut(req); o = null; } // a login from before the switch
   // demo: the login form may offer the demo account; register: it may offer a new host account
   res.json({ owner: o || null, demo: cfg.demoLogin, register: cfg.registration });
 });
 
 export const requireOwner = (req, res, next) => {
-  if (!req.session?.ownerId) return res.status(401).json({ error: "login required" });
+  const id = signedIn(req);
+  if (!id) return res.status(401).json({ error: "login required" });
   // the one account that can be switched off: asked for only where it is, so that a local installation reads nothing more
-  if (!cfg.demoLogin && demoLocked(db.prepare("SELECT email FROM owners WHERE id=?").get(req.session.ownerId))) { req.session = null; return res.status(401).json({ error: "login required" }); }
-  req.ownerId = req.session.ownerId; next();
+  if (!cfg.demoLogin && demoLocked(db.prepare("SELECT email FROM owners WHERE id=?").get(id))) { signOut(req); return res.status(401).json({ error: "login required" }); }
+  req.ownerId = id; next();
 };
 export default r;

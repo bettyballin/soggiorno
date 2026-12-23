@@ -17,6 +17,8 @@ import { syncApartment } from "../integrations/ical.js";
 import { chargeInvoiceOffSession } from "../integrations/stripe.js";
 import { fileAlloggiati, alloggiatiReadiness, runPortalFiling } from "../filing.js";
 import { runReminders, ensureInvoices } from "./reminders.js";
+import { emptyTrash, purgeGenerated } from "../files.js";
+import { purgeLogins } from "../logins.js";
 
 const today = () => new Date().toISOString().slice(0, 10);
 const once = (ownerId, kind, ref) => { try { db.prepare("INSERT INTO alerts (owner_id, kind, ref) VALUES (?,?,?)").run(ownerId, kind, String(ref)); return true; } catch { return false; } };
@@ -141,10 +143,12 @@ async function autopayCharges(r) {
 
 /* ---------- daily ---------- */
 export async function daily() {
-  const report = { reminders: 0, backup: null, monthlyFilings: 0, enquiriesPurged: 0, outboxPurged: 0, errors: [] };
+  const report = { reminders: 0, backup: null, monthlyFilings: 0, enquiriesPurged: 0, outboxPurged: 0, generatedPurged: 0, loginsPurged: 0, errors: [] };
   try { report.reminders = (await runReminders()).length; } catch (e) { report.errors.push("reminders: " + e.message); }
   try { report.enquiriesPurged = purgeEnquiries(); } catch (e) { report.errors.push("enquiries: " + e.message); }
   try { report.outboxPurged = purgeOutbox(); } catch (e) { report.errors.push("outbox: " + e.message); }
+  try { emptyTrash(); report.generatedPurged = purgeGenerated(); } catch (e) { report.errors.push("files: " + e.message); }
+  try { report.loginsPurged = purgeLogins(); } catch (e) { report.errors.push("logins: " + e.message); }
   try { report.backup = backup(); } catch (e) { report.errors.push("backup: " + e.message); }
   try { report.monthlyFilings = await monthlyPortalFilings(); } catch (e) { report.errors.push("monthly: " + e.message); }
   if (cfg.adminEmail && report.errors.length) await sendMail({ to: cfg.adminEmail, subject: "Soggiorno daily job errors", text: report.errors.join("\n") });

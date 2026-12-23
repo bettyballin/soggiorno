@@ -27,6 +27,7 @@ import crypto from "node:crypto";
 import { db, token, nowIso } from "../db.js";
 import { cfg } from "../config.js";
 import { ownUid, todayInTown, covered, isDate } from "../calendar.js";
+import { moveIdDeletion } from "../files.js";
 
 const unescapeText = v => v.replace(/\\([\\;,nN])/g, (_, c) => (c === "n" || c === "N" ? "\n" : c));
 /** Minimal VEVENT parser. Handles folded lines, DATE and DATE-TIME values. Exported for tests. */
@@ -112,15 +113,16 @@ export async function syncApartment(apt, { fetchImpl = fetch, now = Date.now() }
     for (const ev of events) {
       if (!isDate(ev.DTSTART) || !isDate(ev.DTEND) || ev.DTEND <= ev.DTSTART || ownUid(ev.UID)) { out.skipped++; continue; }
       const uid = `${src}:${ev.UID || ev.DTSTART + ev.DTEND}`;
-      // A booking we already have: by its UID, else one from this calendar with the same dates (a portal that numbers its events anew at every export).
+      // A booking we already have: by its UID, else one from this calendar with the same dates (a portal that numbers its events anew at every export; the dates as the portal gave them, before a guest corrected them).
       const bk = db.prepare("SELECT * FROM bookings WHERE apartment_id=? AND external_uid=?").get(apt.id, uid)
-        || db.prepare("SELECT * FROM bookings WHERE apartment_id=? AND feed_key=? AND from_date=? AND to_date=? AND status<>'cancelled' ORDER BY id").all(apt.id, key, ev.DTSTART, ev.DTEND).find(b => !seenBookings.has(b.id));
+        || db.prepare("SELECT * FROM bookings WHERE apartment_id=? AND feed_key=? AND COALESCE(booked_from,from_date)=? AND COALESCE(booked_to,to_date)=? AND status<>'cancelled' ORDER BY id").all(apt.id, key, ev.DTSTART, ev.DTEND).find(b => !seenBookings.has(b.id));
       if (bk) {
         seenBookings.add(bk.id); st.bookings++;
         const back = bk.status === "cancelled" && bk.cancelled_by === "feed";
         if (bk.from_date !== ev.DTSTART || bk.to_date !== ev.DTEND) out.updated++;
+        if (bk.to_date !== ev.DTEND) moveIdDeletion(bk.id, ev.DTEND);
         if (back) out.restored++;
-        db.prepare("UPDATE bookings SET from_date=?, to_date=?, external_uid=?, feed_key=?, feed_missing_at=NULL, status=?, cancelled_by=? WHERE id=?")
+        db.prepare("UPDATE bookings SET from_date=?, to_date=?, booked_from=NULL, booked_to=NULL, external_uid=?, feed_key=?, feed_missing_at=NULL, status=?, cancelled_by=? WHERE id=?")
           .run(ev.DTSTART, ev.DTEND, uid, key, back ? "confirmed" : bk.status, back ? null : bk.cancelled_by, bk.id);
         continue;
       }
@@ -146,9 +148,12 @@ export async function syncApartment(apt, { fetchImpl = fetch, now = Date.now() }
         .run(apt.id, guestNameFrom(ev, src), "", ev.DTSTART, ev.DTEND, 1, token(), "confirmed", src, uid, key).lastInsertRowid));
       out.added++;
     }
-    // What this calendar no longer lists. Reached only after a whole calendar was read.
+    // What this calendar no longer lists. Reached only after a whole calendar was read. The arrival is the portal's: a guest
+    // who moves it to today on the check-in page must not keep a booking alive that the portal has dropped.
+    const listed = db.prepare("UPDATE bookings SET feed_listed=? WHERE id=?");
+    for (const b of db.prepare("SELECT id FROM bookings WHERE apartment_id=? AND feed_key=?").all(apt.id, key)) listed.run(seenBookings.has(b.id) ? 1 : 0, b.id);
     const gone = db.prepare(`SELECT b.id, b.feed_missing_at, EXISTS (SELECT 1 FROM guests g WHERE g.booking_id=b.id) AS registered FROM bookings b
-      WHERE b.apartment_id=? AND b.feed_key=? AND b.status NOT IN ('cancelled','filed') AND b.from_date>?`).all(apt.id, key, today).filter(b => !seenBookings.has(b.id));
+      WHERE b.apartment_id=? AND b.feed_key=? AND b.status NOT IN ('cancelled','filed') AND COALESCE(b.booked_from,b.from_date)>?`).all(apt.id, key, today).filter(b => !seenBookings.has(b.id));
     for (const b of gone) {
       if (b.registered) continue; // guests are registered: the host decides, never an import
       if (b.feed_missing_at && overdue(b.feed_missing_at)) { db.prepare("UPDATE bookings SET status='cancelled', cancelled_by='feed' WHERE id=?").run(b.id); out.cancelled++; }
@@ -162,6 +167,8 @@ export async function syncApartment(apt, { fetchImpl = fetch, now = Date.now() }
   db.prepare("UPDATE apartments SET ical_state=? WHERE id=?").run(JSON.stringify(state), apt.id);
   return out;
 }
+/** Do a booking's dates come from a portal's calendar now? Not if the host removed the calendar, or it no longer lists the booking. */
+export const followsCalendar = (booking, apt) => !!booking.feed_key && !!booking.feed_listed && calendarUrls(apt).some(u => feedKey(u) === booking.feed_key);
 /** What the last import found per calendar, for the dashboard: never the address, only the portal and its host name. */
 export function calendarState(apt) {
   let stored = []; try { stored = JSON.parse(apt.ical_state || "[]"); } catch { /* shown as never imported */ }

@@ -19,7 +19,7 @@ import { cfg } from "./config.js";
 
 export const todayInTown = () => new Intl.DateTimeFormat("sv-SE", { timeZone: cfg.tz }).format(new Date());
 export const isDate = s => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s + "T00:00:00Z")) && new Date(s + "T00:00:00Z").toISOString().slice(0, 10) === s;
-const addDays = (iso, n) => new Date(Date.parse(iso + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10);
+export const addDays = (iso, n) => new Date(Date.parse(iso + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10);
 /** A block covers at most this many nights, and starts at most this far back or ahead: enough for a closed season, too little for a typing mistake in the year. */
 export const BLOCK_MAX_NIGHTS = 730, BLOCK_MAX_AHEAD_DAYS = 1100;
 export const NOTE_MAX = 200;

@@ -21,10 +21,9 @@
  * An apartment whose name the account already has is left where it is, so a second run changes nothing.
  * Run it with `npm run adopt -- <e-mail> [--dry-run] [--force]`.
  */
-import fs from "node:fs";
-import path from "node:path";
 import { db } from "./db.js";
-import { cfg, canonicalEmail } from "./config.js";
+import { canonicalEmail } from "./config.js";
+import { emptyTrash } from "./files.js";
 import { SAMPLE_OWNER, hostMayList } from "./listing.js";
 import { LEVANTO_APARTMENTS } from "./levantoDemo.js";
 
@@ -87,12 +86,10 @@ export function adoptSamples(email, { dryRun = false, force = false } = {}) {
 
   const removed = Object.fromEntries(EMPTIED.map(([table, key]) => [key, db.prepare(`SELECT COUNT(*) c FROM ${table} WHERE apartment_id IN (${marks})`).get(...ids).c]));
   // the files that go with them: guests' documents of these bookings and the receipts of these tax payments
-  const files = [
-    ...db.prepare(`SELECT d.stored_name f FROM documents d JOIN bookings b ON b.id=d.booking_id WHERE b.apartment_id IN (${marks}) AND d.stored_name IS NOT NULL`).all(...ids).map(r => path.join(cfg.uploadDir, path.basename(r.f))),
-    ...db.prepare(`SELECT receipt_file f FROM tax_payments WHERE apartment_id IN (${marks}) AND receipt_file IS NOT NULL`).all(...ids).map(r => path.join(cfg.uploadDir, "receipts", path.basename(r.f))),
-  ];
+  const files = db.prepare(`SELECT COUNT(*) c FROM documents d JOIN bookings b ON b.id=d.booking_id WHERE b.apartment_id IN (${marks}) AND d.stored_name IS NOT NULL`).get(...ids).c
+    + db.prepare(`SELECT COUNT(*) c FROM tax_payments WHERE apartment_id IN (${marks}) AND receipt_file IS NOT NULL`).get(...ids).c;
   const own = ownEntries(ids);
-  const report = { host: { id: host.id, name: host.name, email: host.email }, moved: move.map(a => a.name), left: left.map(a => a.name), removed, files: files.length, own, dryRun, listed: hostMayList(host.email) };
+  const report = { host: { id: host.id, name: host.name, email: host.email }, moved: move.map(a => a.name), left: left.map(a => a.name), removed, files, own, dryRun, listed: hostMayList(host.email) };
   if (dryRun || !move.length) return report;
   if (!force && ownEntriesText(own)) throw new Error(`these apartments hold entries that the samples do not come with (${ownEntriesText(own)}): the takeover deletes all entries of the moved apartments. Back the database up and remove or note them, then run again with --force`);
 
@@ -106,6 +103,6 @@ export function adoptSamples(email, { dryRun = false, force = false } = {}) {
     db.exec("COMMIT");
   } catch (e) { db.exec("ROLLBACK"); throw e; }
   // only now, so that a failed run leaves every file where its row still points
-  for (const f of files) { try { fs.unlinkSync(f); } catch {} }
+  emptyTrash();
   return report;
 }

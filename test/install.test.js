@@ -420,6 +420,8 @@ test("the real server at a public address: no practice portal, no pretend checko
     if (i > 150 || child.exitCode != null) assert.fail("the server did not start:\n" + log);
     await new Promise(resolve => setTimeout(resolve, 100));
   }
+  // the server answers a moment before its start message arrives here
+  for (let i = 0; i < 50 && !log.includes("demo login"); i++) await new Promise(resolve => setTimeout(resolve, 20));
   assert.match(log, /demo login off, new accounts closed/);
   for (const p of ["/demo-portal", "/demo-portal/login", "/api/pay/mock?kind=booking&id=1"]) assert.equal((await fetch(origin + p, { redirect: "manual" })).status, 404, p);
   const post = (p, body) => fetch(origin + p, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });

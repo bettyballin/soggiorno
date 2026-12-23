@@ -1,5 +1,5 @@
 # base: small image, no browser (API filings, everything else)
-FROM node:22-bookworm-slim AS base
+FROM node:26-bookworm-slim AS base
 WORKDIR /app
 ENV NODE_ENV=production
 COPY package*.json ./
@@ -14,11 +14,12 @@ EXPOSE 3000
 CMD ["node", "src/server.js"]
 
 # browser: adds Playwright + Chromium for comune/ISTAT recipes (about 1 GB larger)
-FROM mcr.microsoft.com/playwright:v1.49.0-noble AS browser
+# the version of the image and of playwright in package-lock.json must be the same: the image brings the browser for it
+FROM mcr.microsoft.com/playwright:v1.64.0-noble AS browser
 WORKDIR /app
 ENV NODE_ENV=production
 COPY package*.json ./
-RUN npm ci --omit=dev && npm i playwright@1.49.0
+RUN npm ci --omit=dev
 COPY src ./src
 COPY public ./public
 COPY recipes ./recipes

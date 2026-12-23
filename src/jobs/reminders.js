@@ -5,8 +5,7 @@
 import { db, nowIso } from "../db.js";
 import { cfg } from "../config.js";
 import { sendMail, sendSms } from "../integrations/email.js";
-import fs from "node:fs";
-import path from "node:path";
+import { emptyTrash } from "../files.js";
 
 export const DEFAULT_STEPS = [
   { days: 1, channel: "email", label: "Friendly reminder" },
@@ -21,7 +20,9 @@ export function ensureInvoices() {
   const p = period();
   const tenants = db.prepare(`SELECT t.*, a.rent, a.utilities, a.due_day FROM tenants t JOIN apartments a ON a.id=t.apartment_id WHERE t.active=1`).all();
   const ins = db.prepare("INSERT OR IGNORE INTO invoices (tenant_id, period, amount, due_date) VALUES (?,?,?,?)");
-  for (const t of tenants) ins.run(t.id, p, +(t.rent + t.utilities).toFixed(2), `${p}-${String(t.due_day).padStart(2, "0")}`);
+  // a due day the month does not have (31 in February, or 0 from an emptied field) would be no date, and count as overdue at once
+  const last = new Date(Date.UTC(+p.slice(0, 4), +p.slice(5), 0)).getUTCDate(), dueDay = d => Math.min(Math.max(1, Math.trunc(+d) || 1), last);
+  for (const t of tenants) ins.run(t.id, p, +(t.rent + t.utilities).toFixed(2), `${p}-${String(dueDay(t.due_day)).padStart(2, "0")}`);
 }
 
 export async function runReminders({ ownerId = null, dryRun = false } = {}) {
@@ -74,12 +75,9 @@ Kind regards, ${r.owner_name}`;
 }
 
 export function purgeIdScans() {
-  const rows = db.prepare("SELECT * FROM documents WHERE booking_id IS NOT NULL AND delete_after IS NOT NULL AND delete_after < ?").all(nowIso());
-  for (const d of rows) {
-    try { fs.unlinkSync(path.join(cfg.uploadDir, d.stored_name)); } catch {}
-    db.prepare("DELETE FROM documents WHERE id=?").run(d.id);
-  }
-  return rows.length;
+  const n = Number(db.prepare("DELETE FROM documents WHERE booking_id IS NOT NULL AND delete_after IS NOT NULL AND delete_after < ?").run(nowIso()).changes);
+  emptyTrash(); // their files, and any that could not be deleted earlier
+  return n;
 }
 
 const eur = n => n.toLocaleString("en-IE", { style: "currency", currency: "EUR" });

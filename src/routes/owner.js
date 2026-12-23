@@ -8,18 +8,20 @@ import { db, token, nowIso, encrypt, decrypt, nights } from "../db.js";
 import { requireOwner } from "./auth.js";
 import { hostsAccount } from "../adopt.js";
 import { shownInline, headerName } from "../uploads.js";
+import { emptyTrash, dropUnnamed, moveIdDeletion } from "../files.js";
+import { stayError, birthDateOk, linkClosed, guestDetails, addGuest } from "../checkin.js";
 import { cfg, mocks } from "../config.js";
 import { sendMail } from "../integrations/email.js";
 import { runReminders, ensureInvoices, reminderText, DEFAULT_STEPS } from "../jobs/reminders.js";
 import { openDeadlines, hourly } from "../jobs/scheduler.js";
-import { syncApartment, calendarState, dropOrphanBlocks } from "../integrations/ical.js";
+import { syncApartment, calendarState, dropOrphanBlocks, followsCalendar } from "../integrations/ical.js";
 import { feedToken, replaceFeedToken, feedUrl, addBlock, removeBlock, overlaps } from "../calendar.js";
 import { syncTables, search as codeSearch, tablesLoaded, TABLES } from "../integrations/allogCodes.js";
 import { discoverRecipe, PLACEHOLDERS, PLACEHOLDER_LABELS, FILE_PLACEHOLDERS } from "../integrations/recipes.js";
 import { startBuilder, applyBuilder, suggestBuilder, restartBuilder, backBuilder, finishBuilder, abortBuilder, storeFixedFile } from "../integrations/builder.js";
 import { aiEnabled, aiStatus } from "../integrations/ai.js";
 import { subscribeUrl, billingPortalUrl } from "../integrations/stripe.js";
-import { fileAlloggiati, alloggiatiReadiness, runPortalFiling, portalData, fileResolver } from "../filing.js";
+import { fileAlloggiati, alloggiatiReadiness, guestsNotFiled, runPortalFiling, portalData, fileResolver } from "../filing.js";
 import { taxBreakdown, rulesOf } from "../tax.js";
 import { istatSummary, istatCsv } from "../istat.js";
 import { receiptHtml, noticeLetterHtml } from "../documents.js";
@@ -54,7 +56,7 @@ r.get("/dashboard", async (req, res) => {
       const bookings = db.prepare("SELECT * FROM bookings WHERE apartment_id=? ORDER BY from_date DESC LIMIT 100").all(a.id).map(b => {
         const guests = db.prepare("SELECT * FROM guests WHERE booking_id=?").all(b.id);
         const bd = taxBreakdown(b, a, guests);
-        return { ...b, nights: bd.nights, tax: bd.total, guests: guests.length, filings: db.prepare("SELECT kind,status,sent_at,receipt,error FROM filings WHERE booking_id=? ORDER BY id DESC").all(b.id), readiness: b.status === "filed" ? [] : alloggiatiReadiness(b).problems };
+        return { ...b, nights: bd.nights, tax: bd.total, guests: guests.length, filings: db.prepare("SELECT kind,status,sent_at,receipt,error FROM filings WHERE booking_id=? ORDER BY id DESC").all(b.id), readiness: b.status === "filed" ? [] : alloggiatiReadiness(b).problems, not_filed: guestsNotFiled(b, guests) };
       });
       // the calendar: the feed's address for the portals, the blocked dates, and what the last import of each portal calendar found
       const { feed_token, ical_state, ...rest } = a;
@@ -104,6 +106,19 @@ const listingFields = (b, stored) => {
   const l = stored ? mergeListing(b.listing, stored) : cleanListing(b.listing); if (!l) return "listing must be valid JSON";
   b.listing = JSON.stringify(l); return null;
 };
+/** The columns that hold numbers get numbers: SQLite would keep any text there, and the dashboard would show it. Returns an error text or null. */
+const NUMBER_COLS = ["rent", "utilities", "deposit", "due_day", "tax_per_night", "tax_min_age", "comune_portal_id", "istat_portal_id", "auto_portal_filing"];
+const numbersError = b => {
+  for (const c of NUMBER_COLS) {
+    if (!(c in b) || b[c] == null) continue;
+    if (b[c] === "") { b[c] = null; continue; }
+    const n = typeof b[c] === "object" ? NaN : Number(b[c]);
+    if (!Number.isFinite(n)) return `${c} must be a number`;
+    b[c] = n;
+  }
+  if (b.due_day != null && !(Number.isInteger(b.due_day) && b.due_day >= 1 && b.due_day <= 28)) return "The due day must be a whole number from 1 to 28";
+  return null;
+};
 /** `tax_rules` has to be a JSON object: "null" or a list would parse and then break every reader. Returns an error text or null. */
 const taxRulesError = b => {
   if (!b.tax_rules) return null;
@@ -127,7 +142,7 @@ const listedError = (b, next, ownerEmail) => {
 r.post("/apartments", requirePlan, (req, res) => {
   const b = req.body;
   if (!b.name || !["ST", "LT"].includes(b.type)) return res.status(400).json({ error: "name and type (ST/LT) required" });
-  const bad = taxRulesError(b) || listingFields(b) || listedError(b, b, owner(req).email); if (bad) return res.status(400).json({ error: bad });
+  const bad = numbersError(b) || taxRulesError(b) || listingFields(b) || listedError(b, b, owner(req).email); if (bad) return res.status(400).json({ error: bad });
   const cols = APT_COLS.filter(c => c in b);
   const info = db.prepare(`INSERT INTO apartments (owner_id, type, ${cols.join(",")}) VALUES (?,?,${cols.map(() => "?").join(",")})`).run(req.ownerId, b.type, ...cols.map(c => b[c] ?? null));
   res.json({ id: info.lastInsertRowid });
@@ -135,7 +150,7 @@ r.post("/apartments", requirePlan, (req, res) => {
 r.put("/apartments/:id", (req, res) => {
   const cur = apt(req, req.params.id); if (!cur) return notFound(res);
   const b = req.body;
-  let bad = taxRulesError(b) || listingFields(b, cur.listing);
+  let bad = numbersError(b) || taxRulesError(b) || listingFields(b, cur.listing);
   // The listing is checked when this save changes what decides it (the box, the town, the CIN). The dashboard form
   // sends all three every time, and an apartment that is ticked but not shown (say, its account is not enabled) must
   // still take an unrelated edit: it stays off the page, and the dashboard says why.
@@ -154,13 +169,14 @@ const photoUpload = multer({
   limits: { fileSize: 8 * 1024 * 1024 }, fileFilter: (_, f, cb) => cb(null, /^image\/(jpeg|png|webp)$/.test(f.mimetype)),
 });
 const dropPhoto = a => { if (a?.photo?.startsWith("/photos/")) { try { fs.unlinkSync(path.join(photoDir, path.basename(a.photo))); } catch {} } };
-r.post("/apartments/:id/photo", photoUpload.single("file"), (req, res) => {
+r.post("/apartments/:id/photo", photoUpload.single("file"), dropUnnamed, (req, res) => {
   const a = apt(req, req.params.id); if (!a) return notFound(res); if (!req.file) return res.status(400).json({ error: "JPEG, PNG or WebP up to 8 MB" });
   dropPhoto(a); const photo = "/photos/" + req.file.filename;
   db.prepare("UPDATE apartments SET photo=? WHERE id=?").run(photo, a.id); res.json({ ok: true, photo });
 });
 r.delete("/apartments/:id/photo", (req, res) => { const a = apt(req, req.params.id); if (!a) return notFound(res); dropPhoto(a); db.prepare("UPDATE apartments SET photo=NULL WHERE id=?").run(a.id); res.json({ ok: true }); });
-r.delete("/apartments/:id", (req, res) => { if (!apt(req, req.params.id)) return notFound(res); db.prepare("DELETE FROM apartments WHERE id=?").run(req.params.id); res.json({ ok: true }); });
+// what goes with it (bookings, guests, tenants, payments) goes with its files: photo, ID photos, tenants' documents, receipts
+r.delete("/apartments/:id", (req, res) => { if (!apt(req, req.params.id)) return notFound(res); db.prepare("DELETE FROM apartments WHERE id=?").run(req.params.id); emptyTrash(); res.json({ ok: true }); });
 r.post("/apartments/:id/ical-sync", async (req, res) => { const a = apt(req, req.params.id); if (!a) return notFound(res); res.json(await syncApartment(a)); });
 /* ---------- the apartment's own calendar: feed address and blocked dates (src/calendar.js) ---------- */
 /** A new feed address. Every portal that imports the old one gets "not found" from now on and has to be given the new one. */
@@ -181,10 +197,12 @@ r.get("/apartments/:id/istat.csv", (req, res) => { const a = apt(req, req.params
 r.get("/apartments/:id/istat", (req, res) => { const a = apt(req, req.params.id); if (!a) return notFound(res); res.json(istatSummary(a, req.query.period || new Date().toISOString().slice(0, 7))); });
 
 /* ---------- bookings (ST) ---------- */
+const nameGiven = n => typeof n === "string" && !!n.trim();
 r.post("/apartments/:id/bookings", requirePlan, async (req, res) => {
   const a = apt(req, req.params.id); if (!a || a.type !== "ST") return notFound(res);
   const b = req.body;
-  if (!b.guest_name || !b.from_date || !b.to_date) return res.status(400).json({ error: "guest_name, from_date, to_date required" });
+  if (!nameGiven(b.guest_name)) return res.status(400).json({ error: "Enter the guest's name" });
+  const bad = stayError({ from_date: b.from_date, to_date: b.to_date, lang: b.lang, ...(b.pax ? { pax: b.pax } : {}) }); if (bad) return res.status(400).json({ error: bad });
   // created from a booking request of the town page: only an open request of this apartment can be accepted, and only once
   let enquiry = null;
   if (b.enquiry_id != null && b.enquiry_id !== "") {
@@ -215,17 +233,24 @@ r.post("/apartments/:id/bookings", requirePlan, async (req, res) => {
   // The booking is saved at this point. A mail server that refuses the mail must not make it look as if nothing was
   // saved (a second click would then meet "already answered"): the answer carries the link and says the mail failed.
   let mailFailed = false;
-  if (b.email && b.send_link) {
+  // a stay entered afterwards, for the records: its link no longer works, so nobody gets it
+  const closed = linkClosed({ status: "confirmed", to_date: b.to_date });
+  if (b.email && b.send_link && !closed) {
     try { await sendMail({ ownerId: req.ownerId, to: b.email, subject: `Check-in for ${a.name}: your documents`, text: `Hello ${b.guest_name},\n\nplease complete your check-in before arrival: ${link}\n\nYou will upload an ID and confirm your arrival time. Italian law requires guest registration with the police within 24 hours of arrival.` }); }
     catch (e) { mailFailed = true; console.error("check-in link mail:", e.message); }
   }
-  res.json({ id: info.lastInsertRowid, link, ...(mailFailed ? { mail_failed: true } : {}) });
+  res.json({ id: info.lastInsertRowid, link, ...(mailFailed ? { mail_failed: true } : {}), ...(closed ? { link_closed: closed } : {}) });
 });
 r.put("/bookings/:id", (req, res) => {
   const bk = db.prepare("SELECT b.* FROM bookings b JOIN apartments a ON a.id=b.apartment_id WHERE b.id=? AND a.owner_id=?").get(req.params.id, req.ownerId);
   if (!bk) return notFound(res);
-  const b = req.body, cols = ["guest_name", "email", "from_date", "to_date", "pax", "status", "lang"], set = cols.filter(c => c in b);
-  if (set.length) db.prepare(`UPDATE bookings SET ${set.map(c => c + "=?").join(",")} WHERE id=?`).run(...set.map(c => b[c]), bk.id);
+  const b = req.body, cols = ["guest_name", "email", "from_date", "to_date", "pax", "status", "lang"], set = cols.filter(c => c in b), dates = "from_date" in b || "to_date" in b;
+  const bad = stayError({ ...(dates ? { from_date: b.from_date ?? bk.from_date, to_date: b.to_date ?? bk.to_date } : {}), ...("pax" in b ? { pax: b.pax } : {}), lang: b.lang }); if (bad) return res.status(400).json({ error: bad });
+  if ("guest_name" in b && !nameGiven(b.guest_name)) return res.status(400).json({ error: "Enter the guest's name" });
+  if ("status" in b && !["confirmed", "filed", "cancelled"].includes(b.status)) return res.status(400).json({ error: "status must be confirmed, filed or cancelled" });
+  if (set.length) db.prepare(`UPDATE bookings SET ${set.map(c => c + "=?").join(",")} WHERE id=?`).run(...set.map(c => (c === "pax" ? +b.pax : b[c] ?? (c.endsWith("_date") ? bk[c] : null))), bk.id);
+  // the host's dates count from now on: a guest's corrections are measured against them (src/checkin.js)
+  if (dates) { db.prepare("UPDATE bookings SET booked_from=NULL, booked_to=NULL WHERE id=?").run(bk.id); moveIdDeletion(bk.id, b.to_date ?? bk.to_date); }
   // The host restores a booking that an import cancelled: it is the host's from now on. It is no longer tied to the
   // portal's calendar, or the next import would cancel it again; if the portal lists it again, the import finds it by its UID.
   if (b.status && b.status !== "cancelled" && bk.status === "cancelled") db.prepare("UPDATE bookings SET cancelled_by=NULL, feed_missing_at=NULL, feed_key=NULL WHERE id=?").run(bk.id);
@@ -242,28 +267,39 @@ r.post("/bookings/:id/send-link", async (req, res) => {
   const bk = db.prepare("SELECT b.*, a.name apt FROM bookings b JOIN apartments a ON a.id=b.apartment_id WHERE b.id=? AND a.owner_id=?").get(req.params.id, req.ownerId);
   if (!bk) return notFound(res);
   const email = req.body.email || bk.email; if (!email) return res.status(400).json({ error: "no e-mail" });
+  if (linkClosed(bk)) return res.status(409).json({ error: "This check-in link no longer works: the stay is over or cancelled" });
   if (req.body.email) db.prepare("UPDATE bookings SET email=? WHERE id=?").run(email, bk.id);
   await sendMail({ ownerId: req.ownerId, to: email, subject: `Check-in for ${bk.apt}: your documents`, text: `Hello ${bk.guest_name},\n\nplease complete your check-in before arrival: ${cfg.baseUrl}/g/${bk.token}` });
   res.json({ ok: true });
 });
 r.delete("/bookings/:id", (req, res) => {
   const bk = db.prepare("SELECT b.id FROM bookings b JOIN apartments a ON a.id=b.apartment_id WHERE b.id=? AND a.owner_id=?").get(req.params.id, req.ownerId);
-  if (!bk) return notFound(res); db.prepare("DELETE FROM bookings WHERE id=?").run(bk.id); res.json({ ok: true });
+  if (!bk) return notFound(res); db.prepare("DELETE FROM bookings WHERE id=?").run(bk.id); emptyTrash(); res.json({ ok: true });
 });
 r.get("/bookings/:id", (req, res) => {
   const bk = db.prepare("SELECT b.*, a.name apt_name, a.id apt_id FROM bookings b JOIN apartments a ON a.id=b.apartment_id WHERE b.id=? AND a.owner_id=?").get(req.params.id, req.ownerId);
   if (!bk) return notFound(res);
   const a = apt(req, bk.apt_id);
   const rd = alloggiatiReadiness(bk);
-  res.json({ ...bk, guests: rd.resolved.map(x => ({ ...x.g, resolved: x.codes, missing: x.missing, labels: x.labels })), readiness: rd.problems, ready: rd.ready,
+  res.json({ ...bk, link_closed: linkClosed(bk), follows_calendar: followsCalendar(bk, a), not_filed: guestsNotFiled(bk, rd.guests), guests: rd.resolved.map(x => ({ ...x.g, resolved: x.codes, missing: x.missing, labels: x.labels })), readiness: rd.problems, ready: rd.ready,
     tax: taxBreakdown(bk, a, rd.guests), videoUrl: bk.video_room ? `${cfg.videoBase}/${bk.video_room}` : null,
     documents: db.prepare("SELECT id,kind,original_name,uploaded_at,delete_after FROM documents WHERE booking_id=?").all(bk.id),
     filings: db.prepare("SELECT * FROM filings WHERE booking_id=? ORDER BY created_at DESC").all(bk.id) });
+});
+/** The host adds a guest: one who cannot use the link, or was forgotten and the link has ended. Same checks as on the check-in page. */
+const GUEST_ERROR = { required: "Enter surname, given names and birth date", birth: "The birth date is not valid", text: "One of the entries is too long" };
+r.post("/bookings/:id/guests", (req, res) => {
+  const bk = db.prepare("SELECT b.* FROM bookings b JOIN apartments a ON a.id=b.apartment_id WHERE b.id=? AND a.owner_id=?").get(req.params.id, req.ownerId);
+  if (!bk) return notFound(res);
+  const { value: g, code, error } = guestDetails(req.body, apt(req, bk.apartment_id), { byHost: true });
+  if (!g) return res.status(400).json({ error: GUEST_ERROR[code] || error });
+  addGuest(bk, g); res.json({ ok: true });
 });
 r.put("/guests/:id", (req, res) => {
   const g = db.prepare("SELECT g.* FROM guests g JOIN bookings b ON b.id=g.booking_id JOIN apartments a ON a.id=b.apartment_id WHERE g.id=? AND a.owner_id=?").get(req.params.id, req.ownerId);
   if (!g) return notFound(res);
   const b = req.body, cols = ["surname", "name", "sex", "birth_date", "birth_place", "citizenship", "doc_type", "doc_number", "doc_issuer", "exemption", "is_main"], set = cols.filter(c => c in b);
+  if (b.birth_date && !birthDateOk(b.birth_date)) return res.status(400).json({ error: "The birth date is not valid" });
   if (set.length) db.prepare(`UPDATE guests SET ${set.map(c => c + "=?").join(",")} WHERE id=?`).run(...set.map(c => b[c]), g.id);
   if (b.codes) db.prepare("UPDATE guests SET codes=? WHERE id=?").run(JSON.stringify({ ...(g.codes ? JSON.parse(g.codes) : {}), ...b.codes }), g.id);
   res.json({ ok: true });
@@ -301,7 +337,7 @@ r.get("/codes/search", (req, res) => { if (!TABLES.includes(req.query.tipo)) ret
 /* ---------- tourist tax ---------- */
 const receiptDir = path.join(cfg.uploadDir, "receipts"); fs.mkdirSync(receiptDir, { recursive: true });
 const receiptUpload = multer({ storage: multer.diskStorage({ destination: receiptDir, filename: (_, f, cb) => cb(null, crypto.randomBytes(12).toString("hex") + path.extname(f.originalname).toLowerCase().slice(0, 8)) }), limits: { fileSize: 15 * 1024 * 1024 } });
-r.post("/tax-payments/:id/receipt", receiptUpload.single("file"), (req, res) => {
+r.post("/tax-payments/:id/receipt", receiptUpload.single("file"), dropUnnamed, (req, res) => {
   const tp = db.prepare("SELECT tp.* FROM tax_payments tp JOIN apartments a ON a.id=tp.apartment_id WHERE tp.id=? AND a.owner_id=?").get(req.params.id, req.ownerId);
   if (!tp) return notFound(res); if (!req.file) return res.status(400).json({ error: "file required" });
   if (tp.receipt_file) { try { fs.unlinkSync(path.join(receiptDir, tp.receipt_file)); } catch {} }
@@ -334,6 +370,13 @@ r.put("/tenants/:id", (req, res) => {
   const t = db.prepare("SELECT t.* FROM tenants t JOIN apartments a ON a.id=t.apartment_id WHERE t.id=? AND a.owner_id=?").get(req.params.id, req.ownerId);
   if (!t) return notFound(res);
   const b = req.body, cols = ["name", "email", "phone", "since", "deposit_received_at", "deposit_returned_at", "deposit_deductions", "lang"], set = cols.filter(c => c in b);
+  if (b.deposit_deductions != null) {
+    let d; try { d = JSON.parse(b.deposit_deductions); } catch {}
+    if (!Array.isArray(d)) return res.status(400).json({ error: "deposit_deductions must be a JSON list" });
+    const amount = v => (typeof v === "number" || (typeof v === "string" && v.trim()) ? Number(v) : NaN);
+    if (d.some(x => !x || typeof x !== "object" || !Number.isFinite(amount(x.amount)))) return res.status(400).json({ error: "Write each deduction as: description; amount" });
+    b.deposit_deductions = JSON.stringify(d.map(x => ({ what: String(x.what ?? ""), amount: amount(x.amount) })));
+  }
   if (set.length) db.prepare(`UPDATE tenants SET ${set.map(c => c + "=?").join(",")} WHERE id=?`).run(...set.map(c => b[c] ?? null), t.id);
   res.json({ ok: true });
 });
@@ -353,8 +396,11 @@ r.post("/invoices/:id/remind", async (req, res) => {
 });
 r.get("/invoices/:id/receipt", (req, res) => { const row = invoiceFull(req, req.params.id); if (!row) return notFound(res); res.send(receiptHtml(row)); });
 r.get("/invoices/:id/notice", (req, res) => { const row = invoiceFull(req, req.params.id); if (!row) return notFound(res); res.send(noticeLetterHtml(row, req.query.lang || "it")); });
+/** The reminder steps as the job and the dashboard read them: a number of days, one of the channels, a label. */
+const CHANNELS = ["email", "email+sms", "manual"];
+const cleanSteps = steps => (Array.isArray(steps) ? steps.filter(s => s && typeof s === "object").map(s => ({ days: +s.days || 0, channel: CHANNELS.includes(s.channel) ? s.channel : "email", label: String(s.label ?? "") })) : null);
 r.put("/reminder-settings", (req, res) => {
-  const { enabled, steps } = req.body;
+  const { enabled } = req.body, steps = cleanSteps(req.body.steps);
   db.prepare("INSERT INTO reminder_settings (owner_id,enabled,steps_json) VALUES (?,?,?) ON CONFLICT(owner_id) DO UPDATE SET enabled=excluded.enabled, steps_json=excluded.steps_json").run(req.ownerId, enabled ? 1 : 0, JSON.stringify(steps || DEFAULT_STEPS));
   res.json({ ok: true });
 });

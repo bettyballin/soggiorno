@@ -8,6 +8,8 @@ import { ensureInvoices } from "../jobs/reminders.js";
 import { sendMail } from "../integrations/email.js";
 import { acceptUpload, storedName } from "../uploads.js";
 import { receiptHtml } from "../documents.js";
+import { emptyTrash, dropUnnamed } from "../files.js";
+import { LANGS } from "../checkin.js";
 
 const r = Router();
 const upload = multer({
@@ -25,7 +27,8 @@ export const TENANT_DOCS = [
 ];
 
 const load = t => db.prepare("SELECT t.*, a.name apt_name, a.city, a.address, a.photo, a.rent, a.utilities, a.deposit, a.due_day, o.name owner_name, o.email owner_email FROM tenants t JOIN apartments a ON a.id=t.apartment_id JOIN owners o ON o.id=a.owner_id WHERE t.token=? AND t.active=1").get(t);
-r.use("/:token", (req, res, next) => { req.tenant = load(req.params.token); if (!req.tenant) return res.status(404).json({ error: "tenant not found" }); next(); });
+const openPortal = (req, res, next) => { req.tenant = load(req.params.token); if (!req.tenant) return res.status(404).json({ error: "tenant not found" }); next(); };
+r.use("/:token", openPortal);
 
 r.get("/:token", (req, res) => {
   ensureInvoices();
@@ -39,7 +42,7 @@ r.get("/:token", (req, res) => {
     deposit: { amount: t.deposit, received_at: t.deposit_received_at, returned_at: t.deposit_returned_at, deductions },
     owner: { name: t.owner_name, email: t.owner_email }, invoices, documents: TENANT_DOCS.map(d => ({ ...d, uploaded: docs.find(x => x.kind === d.kind) || null })), lastReminder: lastReminder || null, payOnline });
 });
-r.put("/:token/lang", (req, res) => { db.prepare("UPDATE tenants SET lang=? WHERE id=?").run(req.body.lang || null, req.tenant.id); res.json({ ok: true }); });
+r.put("/:token/lang", (req, res) => { db.prepare("UPDATE tenants SET lang=? WHERE id=?").run(LANGS.includes(req.body?.lang) ? req.body.lang : null, req.tenant.id); res.json({ ok: true }); });
 
 r.post("/:token/invoices/:id/pay", async (req, res) => {
   const inv = db.prepare("SELECT * FROM invoices WHERE id=? AND tenant_id=?").get(req.params.id, req.tenant.id);
@@ -54,11 +57,13 @@ r.get("/:token/invoices/:id/receipt", (req, res) => {
   res.send(receiptHtml(row));
 });
 
-r.post("/:token/documents/:kind", upload.single("file"), async (req, res) => {
-  if (!TENANT_DOCS.some(d => d.kind === req.params.kind)) return res.status(400).json({ error: "unknown document kind" });
+// the kind is checked before the file is stored, so that a refused upload leaves nothing on the disk
+const knownKind = (req, res, next) => (TENANT_DOCS.some(d => d.kind === req.params.kind) ? next() : res.status(400).json({ error: "unknown document kind" }));
+r.post("/:token/documents/:kind", knownKind, upload.single("file"), dropUnnamed, openPortal, async (req, res) => {
   if (!req.file) return res.status(400).json({ error: "image or PDF required" });
   db.prepare("DELETE FROM documents WHERE tenant_id=? AND kind=?").run(req.tenant.id, req.params.kind);
   db.prepare("INSERT INTO documents (tenant_id,kind,original_name,stored_name,mime,size,status) VALUES (?,?,?,?,?,?,'pending')").run(req.tenant.id, req.params.kind, req.file.originalname, req.file.filename, req.file.mimetype, req.file.size);
+  emptyTrash(); // the file this one replaces
   const total = db.prepare("SELECT COUNT(*) c FROM documents WHERE tenant_id=?").get(req.tenant.id).c;
   if (total >= TENANT_DOCS.length) await sendMail({ ownerId: db.prepare("SELECT owner_id FROM apartments WHERE id=?").get(req.tenant.apartment_id)?.owner_id, to: req.tenant.owner_email, subject: `${req.tenant.name} uploaded all tenancy documents`, text: `All ${total} documents for ${req.tenant.apt_name} are in. Review them in your dashboard: ${cfg.baseUrl}/host` });
   res.json({ ok: true });

@@ -29,6 +29,7 @@ const { portalData } = await import("../src/filing.js");
 const { default: feed } = await import("../src/routes/calendar.js");
 const { default: site } = await import("../src/routes/public.js");
 const { default: owner } = await import("../src/routes/owner.js");
+const { signIn } = await import("../src/logins.js");
 
 assert.equal(mocks.email, true, "tests must run with mock e-mail");
 cfg.listingHosts = [];
@@ -70,7 +71,7 @@ app.set("trust proxy", 1);
 app.use(express.json());
 app.use("/cal", feed);
 app.use("/api/public", site);
-app.use("/api/owner", (req, _res, next) => { req.session = { ownerId: Number(req.get("x-test-owner")) || null }; next(); }, owner);
+app.use("/api/owner", (req, _res, next) => { req.session = {}; const id = Number(req.get("x-test-owner")); if (id) signIn(req, id); next(); }, owner);
 const server = app.listen(0);
 await new Promise(resolve => server.once("listening", resolve));
 after(() => server.close());

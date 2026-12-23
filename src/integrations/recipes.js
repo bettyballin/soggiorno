@@ -57,6 +57,12 @@ export async function runRecipe(recipe, data, { supervised = true, shotDir = pat
   const page = await browser.newPage();
   let screenshot = null, stoppedBeforeSubmit = false, repaired = false;
   const steps = structuredClone(recipe.steps);
+  // the filing keeps one picture, the last: an earlier one shows the same guests' figures and nothing would delete it
+  const shoot = async (suffix = "") => {
+    const p = path.join(shotDir, `${Date.now()}${suffix}.png`), old = screenshot;
+    await page.screenshot({ path: p, fullPage: true }); screenshot = p;
+    if (old && old !== p) fs.rmSync(old, { force: true });
+  };
   try {
     await page.goto(fill(recipe.start, data), { waitUntil: "domcontentloaded" });
     for (const st of steps) {
@@ -76,8 +82,8 @@ export async function runRecipe(recipe, data, { supervised = true, shotDir = pat
             return loc(page, st.selector).setInputFiles(multiple ? files : files[0], { timeout: 8000 });
           }
           case "wait": return page.waitForTimeout(+v || 1000);
-          case "screenshot": screenshot = path.join(shotDir, `${Date.now()}.png`); return page.screenshot({ path: screenshot, fullPage: true });
-          case "pause": if (supervised) { screenshot = path.join(shotDir, `${Date.now()}-review.png`); await page.screenshot({ path: screenshot, fullPage: true }); stoppedBeforeSubmit = true; } return;
+          case "screenshot": return shoot();
+          case "pause": if (supervised) { await shoot("-review"); stoppedBeforeSubmit = true; } return;
         }
       };
       try { await exec(); }
@@ -99,12 +105,11 @@ export async function runRecipe(recipe, data, { supervised = true, shotDir = pat
     if (!stoppedBeforeSubmit) {
       await page.waitForLoadState("networkidle", { timeout: 15000 }).catch(() => {});
       receipt = (await page.locator("body").innerText()).replace(/\s+/g, " ").trim().slice(0, 600);
-      screenshot = path.join(shotDir, `${Date.now()}-done.png`); await page.screenshot({ path: screenshot, fullPage: true });
+      await shoot("-done");
     }
     return { ok: true, log, screenshot, stoppedBeforeSubmit, receipt, repairedRecipe: repaired ? { ...recipe, steps } : null };
   } catch (e) {
-    screenshot = path.join(shotDir, `${Date.now()}-error.png`);
-    try { await page.screenshot({ path: screenshot, fullPage: true }); } catch {}
+    try { await shoot("-error"); } catch {}
     return { ok: false, log, screenshot, error: e.message.split("\n")[0] };
   } finally { await browser.close(); }
 }

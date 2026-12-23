@@ -1,7 +1,6 @@
 import { Router } from "express";
 import multer from "multer";
 import fs from "node:fs";
-import crypto from "node:crypto";
 import { db, nights } from "../db.js";
 import { cfg } from "../config.js";
 import { checkoutUrl, payOnline, PAY_OFF } from "../integrations/stripe.js";
@@ -11,6 +10,8 @@ import { readMrz } from "../integrations/ocr.js";
 import { sendMail } from "../integrations/email.js";
 import { acceptUpload, storedName } from "../uploads.js";
 import { taxBreakdown, rulesOf } from "../tax.js";
+import { linkClosed, accessOpen, guestStay, guestDetails, addGuest } from "../checkin.js";
+import { dropUnnamed, idDeleteAfter, moveIdDeletion } from "../files.js";
 
 const r = Router();
 const upload = multer({
@@ -20,20 +21,33 @@ const upload = multer({
 });
 
 const load = token => db.prepare("SELECT b.*, a.name apt_name, a.city, a.address, a.photo, a.checkin, a.checkout, a.access_notes, a.tax_per_night, a.tax_min_age, a.tax_rules, a.id apt_id, o.name owner_name, o.email owner_email FROM bookings b JOIN apartments a ON a.id=b.apartment_id JOIN owners o ON o.id=a.owner_id WHERE b.token=?").get(token);
-r.use("/:token", (req, res, next) => { req.booking = load(req.params.token); if (!req.booking) return res.status(404).json({ error: "booking not found" }); next(); });
+const CLOSED = { cancelled: "this booking was cancelled: its check-in link no longer works", over: "this stay is over: its check-in link no longer works" };
+const openLink = (req, res, next) => {
+  req.booking = load(req.params.token); if (!req.booking) return res.status(404).json({ error: "booking not found", code: "unknown" });
+  const closed = linkClosed(req.booking); if (closed) return res.status(410).json({ error: CLOSED[closed], code: closed });
+  next();
+};
+r.use("/:token", openLink);
 
 r.get("/:token", async (req, res) => {
   const b = req.booking; const ai = await aiStatus(); if (ai.ok) warmUp(); // load the model while the guest takes the photo
   const guests = db.prepare("SELECT id,surname,name,birth_date,citizenship,doc_type,is_main,exemption FROM guests WHERE booking_id=?").all(b.id);
   const { access_notes, owner_email, ...pub } = b;
-  res.json({ ...pub, access_notes: b.id_verified ? access_notes : null, nights: nights(b.from_date, b.to_date), tax: taxBreakdown(b, b, db.prepare("SELECT * FROM guests WHERE booking_id=?").all(b.id)),
+  res.json({ ...pub, access_notes: accessOpen(b) ? access_notes : null, access_ended: !!b.id_verified && !accessOpen(b), nights: nights(b.from_date, b.to_date), tax: taxBreakdown(b, b, db.prepare("SELECT * FROM guests WHERE booking_id=?").all(b.id)),
     exemptions: rulesOf(b).exemptions, guests, documents: db.prepare("SELECT id,kind,original_name,uploaded_at FROM documents WHERE booking_id=?").all(b.id),
     videoUrl: b.video_room ? `${cfg.videoBase}/${b.video_room}` : null, ai: ai.enabled && ai.ok, aiLocal: ai.local, deleteAfterDays: cfg.idRetentionDays, payOnline });
 });
 
 r.put("/:token/times", (req, res) => {
-  const { from_date, to_date, pax, lang } = req.body;
-  db.prepare("UPDATE bookings SET from_date=COALESCE(?,from_date), to_date=COALESCE(?,to_date), pax=COALESCE(?,pax), lang=COALESCE(?,lang) WHERE id=?").run(from_date || null, to_date || null, pax ? +pax : null, lang || null, req.booking.id);
+  const { value: v, ...bad } = guestStay(req.body, req.booking);
+  if (!v) return res.status(400).json(bad);
+  if (v.from_date) {
+    db.prepare("UPDATE bookings SET booked_from=COALESCE(booked_from,from_date), booked_to=COALESCE(booked_to,to_date), from_date=?, to_date=? WHERE id=?").run(v.from_date, v.to_date, req.booking.id);
+    // back to the dates as booked: nothing is changed any more
+    db.prepare("UPDATE bookings SET booked_from=NULL, booked_to=NULL WHERE id=? AND booked_from=from_date AND booked_to=to_date").run(req.booking.id);
+    moveIdDeletion(req.booking.id, v.to_date);
+  }
+  db.prepare("UPDATE bookings SET pax=COALESCE(?,pax), lang=COALESCE(?,lang) WHERE id=?").run(v.pax ?? null, v.lang ?? null, req.booking.id);
   res.json({ ok: true });
 });
 
@@ -42,9 +56,10 @@ r.put("/:token/times", (req, res) => {
  *   1. MRZ typed/pasted by the guest, 2. local OCR of the machine-readable zone (1–4 s, verified by check digits),
  *   3. AI reading of the printed side if an AI is configured and reachable (seconds with a hosted model, a minute with Ollama on a laptop).
  */
-r.post("/:token/id", upload.single("file"), async (req, res) => {
+// openLink again after the upload: on a slow line the booking can be deleted or cancelled in the meantime
+r.post("/:token/id", upload.single("file"), dropUnnamed, openLink, async (req, res) => {
   if (!req.file) return res.status(400).json({ error: "image or PDF required" });
-  const del = new Date(Date.parse(req.booking.to_date) + cfg.idRetentionDays * 864e5).toISOString();
+  const del = idDeleteAfter(req.booking.to_date);
   db.prepare("INSERT INTO documents (booking_id,kind,original_name,stored_name,mime,size,delete_after) VALUES (?,?,?,?,?,?,?)").run(req.booking.id, "id", req.file.originalname, req.file.filename, req.file.mimetype, req.file.size, del);
   let parsed = null, source = null, reason = null;
   if (req.body.mrz) { parsed = parseMrz(req.body.mrz); source = parsed && "mrz"; }
@@ -76,15 +91,11 @@ r.post("/:token/id", upload.single("file"), async (req, res) => {
 r.post("/:token/mrz", (req, res) => res.json({ parsed: parseMrz(req.body.mrz || "") }));
 
 r.post("/:token/guests", async (req, res) => {
-  const g = req.body;
-  if (!g.surname || !g.name || !g.birth_date) return res.status(400).json({ error: "surname, name and birth date required" });
-  const count = db.prepare("SELECT COUNT(*) c FROM guests WHERE booking_id=?").get(req.booking.id).c;
-  db.prepare("INSERT INTO guests (booking_id,surname,name,sex,birth_date,birth_place,citizenship,doc_type,doc_number,doc_issuer,is_main,exemption) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)")
-    .run(req.booking.id, g.surname, g.name, g.sex || "", g.birth_date, g.birth_place || "", g.citizenship || "", g.doc_type || "", g.doc_number || "", g.doc_issuer || "", count === 0 ? 1 : 0, g.exemption || null);
-  // all guests in → create the video room and tell the host
-  if (count + 1 >= req.booking.pax && !req.booking.video_room) {
-    const room = "soggiorno-" + crypto.randomBytes(6).toString("hex");
-    db.prepare("UPDATE bookings SET video_room=? WHERE id=?").run(room, req.booking.id);
+  const { value: g, ...bad } = guestDetails(req.body, req.booking);
+  if (!g) return res.status(400).json(bad);
+  const room = addGuest(req.booking, g);
+  // all guests in, the video room is made → tell the host
+  if (room) {
     await sendMail({ ownerId: db.prepare("SELECT owner_id FROM apartments WHERE id=?").get(req.booking.apt_id)?.owner_id, to: req.booking.owner_email, subject: `${req.booking.guest_name} completed check-in for ${req.booking.apt_name}`, text: `All ${req.booking.pax} guests have registered. Next step: identify them de visu before handing over access.\nVideo room (open it at the agreed time): ${cfg.videoBase}/${room}\nThen mark the booking as verified in your dashboard: ${cfg.baseUrl}/host` });
   }
   res.json({ ok: true });

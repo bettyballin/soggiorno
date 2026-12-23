@@ -29,7 +29,8 @@ chmod 600 "$env_file"
 grep -Eq '^APP_SECRET=.{32,}$' "$env_file" || { echo "$env_file has no APP_SECRET: add one (openssl rand -hex 32)" >&2; exit 2; }
 
 cd "$here"
-docker compose --env-file "$env_file" up -d --build
+docker compose --env-file "$env_file" build --pull   # --pull: with the security updates of the Node image
+docker compose --env-file "$env_file" up -d
 # wait until the app answers inside its container (the healthcheck asks the same)
 for i in $(seq 1 30); do
   state="$(docker inspect --format '{{.State.Health.Status}}' "$(docker compose --env-file "$env_file" ps -q soggiorno)" 2>/dev/null || true)"

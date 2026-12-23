@@ -206,6 +206,32 @@ CREATE TABLE IF NOT EXISTS blocks (
 CREATE INDEX IF NOT EXISTS ix_blocks_apt ON blocks(apartment_id, from_date);
 `);
 
+// Host logins (src/logins.js): one row per browser that is logged in, so that a login can be ended from this side.
+db.exec(`
+CREATE TABLE IF NOT EXISTS logins (
+  sid_hash TEXT PRIMARY KEY, owner_id INTEGER NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+  created_at TEXT DEFAULT (datetime('now')), expires_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_logins_owner ON logins(owner_id);
+`);
+
+// Check-in links (src/checkin.js): the dates as the host or the portal entered them, kept once a guest corrects the
+// dates on the check-in page (NULL = no guest has changed them). A guest's corrections are measured against these.
+if (!hasColumn("bookings", "booked_from")) db.exec("ALTER TABLE bookings ADD COLUMN booked_from TEXT");
+if (!hasColumn("bookings", "booked_to")) db.exec("ALTER TABLE bookings ADD COLUMN booked_to TEXT");
+// Did the last import find the booking in the calendar it came from (feed_key)? 0: the portal no longer supplies its dates, the host may.
+if (!hasColumn("bookings", "feed_listed")) db.exec("ALTER TABLE bookings ADD COLUMN feed_listed INTEGER NOT NULL DEFAULT 1");
+
+// Stored files whose row is gone (src/files.js). SQLite fires these triggers for rows deleted by a foreign key as
+// well, so a file is noted whether its own row, its booking, its tenant, its apartment or its host's account is deleted.
+db.exec(`
+CREATE TABLE IF NOT EXISTS file_trash (id INTEGER PRIMARY KEY, dir TEXT NOT NULL, name TEXT NOT NULL, created_at TEXT DEFAULT (datetime('now')));
+CREATE TRIGGER IF NOT EXISTS trash_document AFTER DELETE ON documents WHEN OLD.stored_name<>'' BEGIN INSERT INTO file_trash (dir,name) VALUES ('documents',OLD.stored_name); END;
+CREATE TRIGGER IF NOT EXISTS trash_receipt AFTER DELETE ON tax_payments WHEN OLD.receipt_file<>'' BEGIN INSERT INTO file_trash (dir,name) VALUES ('receipts',OLD.receipt_file); END;
+CREATE TRIGGER IF NOT EXISTS trash_photo AFTER DELETE ON apartments WHEN OLD.photo LIKE '/photos/%' BEGIN INSERT INTO file_trash (dir,name) VALUES ('photos',OLD.photo); END;
+CREATE TRIGGER IF NOT EXISTS trash_shot AFTER DELETE ON filings WHEN OLD.screenshot<>'' BEGIN INSERT INTO file_trash (dir,name) VALUES ('shots',OLD.screenshot); END;
+`);
+
 export const token = () => crypto.randomBytes(18).toString("base64url");
 export const nowIso = () => new Date().toISOString();
 

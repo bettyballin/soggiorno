@@ -29,6 +29,7 @@ const { rulesOf } = await import("../src/tax.js");
 const { default: site, perVisitor, DAILY_CAP, DAILY_PER_VISITOR } = await import("../src/routes/public.js");
 const { default: owner } = await import("../src/routes/owner.js");
 const { default: auth } = await import("../src/routes/auth.js");
+const { signIn } = await import("../src/logins.js");
 const { PAGES, pageLang, renderStartPage, startPage, sitePage } = await import("../src/startPage.js");
 
 const day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
@@ -243,7 +244,7 @@ const app = express();
 app.set("trust proxy", 1);
 app.use(express.json());
 app.use("/api/public", site);
-app.use("/api/owner", (req, _res, next) => { req.session = { ownerId: Number(req.get("x-test-owner")) || null }; next(); }, owner);
+app.use("/api/owner", (req, _res, next) => { req.session = {}; const id = Number(req.get("x-test-owner")); if (id) signIn(req, id); next(); }, owner);
 app.use("/api/auth", (req, _res, next) => { req.session = {}; next(); }, auth);
 const server = app.listen(0);
 await new Promise(resolve => server.once("listening", resolve));

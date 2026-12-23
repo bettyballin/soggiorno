@@ -1,6 +1,6 @@
 # Soggiorno
 
-Rental compliance and payments for Italy in one small Node app (Node 22.13+ / 24+, nothing to compile):
+Rental compliance and payments for Italy in one small Node app (Node 22.13 or newer, the container runs on Node 26; nothing to compile):
 
 - **Short-term**: per-booking guest check-in link in IT/EN/DE, ID photo reading (free in-browser OCR, or AI), live-video identity check (free Jitsi room), tourist-tax rules per comune, Stripe tax collection, police filing through the Alloggiati Web service with official code tables, comune and ISTAT declarations through recorded or AI-drafted browser recipes that stop for your review.
 - **Long-term**: tenants with their own portal, monthly invoices, Stripe payments and autopay (card or SEPA), automatic overdue reminders with a prepared formal notice, receipts, deposit ledger, document collection with accept/reject.
@@ -102,7 +102,7 @@ The portals' export addresses go into *Edit apartment → Calendar URLs*, one pe
 | --- | --- |
 | Every 15 minutes | Read the portals' calendars (Calendar URLs) of every short-term apartment: new and moved bookings, closed ranges, cancellations. Chosen because a booking made on one portal is then in the feed for the others within a quarter of an hour, while one request per calendar and quarter of an hour is far below what the portals' export addresses are made for; the portals' own re-reading of the feed (every one to several hours) stays the slow side |
 | Hourly | The same calendar import (one of the four runs an hour) · nudge guests with missing IDs · alert the host about unfiled arrivals (on the day of arrival and with 6 h left; the limit is 24 hours after arrival, six for a stay of not more than 24 hours) · file with the police when a booking is complete, verified and code-resolved (switch on the Today tab) · charge autopay tenants 3 days before the due date |
-| Daily (`REMINDER_CRON`) | Create the month's rent invoices · mark overdue · send reminder steps · delete ID scans past `ID_RETENTION_DAYS` · delete booking requests 90 days after the requested stay (or after a decline) · delete outbox rows older than 12 months · database backup to `BACKUP_DIR` |
+| Daily (`REMINDER_CRON`) | Create the month's rent invoices · mark overdue · send reminder steps · delete ID scans past `ID_RETENTION_DAYS` · delete booking requests 90 days after the requested stay (or after a decline) · delete outbox rows older than 12 months · delete ended logins and guest lists made for a portal · try again to delete files that could not be deleted · database backup to `BACKUP_DIR` |
 | 3rd of the month | Draft comune and ISTAT declarations for the previous month for apartments with "automatic drafts" on; they wait in Today → Approve & submit |
 
 `npm run jobs -- hourly|daily|calendar` runs them by hand; "Run hourly jobs now" on the Today tab runs the hourly ones, and *Read now* on an apartment's page reads that apartment's calendars.
@@ -172,7 +172,11 @@ Per apartment: rate per guest-night, exemption under age, maximum taxed nights, 
 
 ## Data protection
 
-`legal/` holds templates: art. 28 DPA, sub-processor list, records of processing, DPIA outline, retention schedule, host terms. Guest and tenant privacy notices (IT/EN/DE) are served at `/legal/privacy-guest.html` and `/legal/privacy-tenant.html` and linked from their pages. Technical measures: TLS via Caddy, AES-256-GCM for portal credentials, bcrypt passwords, per-link tokens, rate limiting, security headers, daily backups, automatic deletion of ID scans and of old booking requests, video calls not recorded, AI used only on the document image and on test data.
+`legal/` holds templates: art. 28 DPA, sub-processor list, records of processing, DPIA outline, retention schedule, host terms. Guest and tenant privacy notices (IT/EN/DE) are served at `/legal/privacy-guest.html` and `/legal/privacy-tenant.html` and linked from their pages. Technical measures: TLS via Caddy, AES-256-GCM for portal credentials, bcrypt passwords, per-link tokens, rate limiting, security headers, daily backups, automatic deletion of ID scans and of old booking requests, files deleted together with the booking, tenant or apartment they belong to, video calls not recorded, AI used only on the document image and on test data.
+
+**The check-in link.** Whoever has it can see and complete the check-in, so it ends: `GUEST_LINK_DAYS` (default 7) days after departure, and at once when the booking is cancelled (a restored booking opens it again). The access notes (door code) are shown only after the identity check and until the day of departure. A guest can correct the dates by up to 7 days either way, measured from what the host or the portal entered; the link lasts by those dates, whatever the guest changes, and the door code until the earlier of the booked departure and the one the guest entered. For more, the host changes the dates in the booking (or accepts the guest's there), and can add a guest when the link has ended. While a portal's calendar lists a booking, its dates follow that calendar: the next import puts them back. What a guest enters is checked before it is stored (`src/checkin.js`) and shown as plain text in the dashboard.
+
+**Logins.** A host's login lasts 14 days and is kept in the database as a hash. Logging out ends it for good, and a new password ends the logins on all other devices. The link of *Forgot password* goes out by e-mail only: the outbox shows that it was sent, not the link. Without `SMTP_URL` it is printed in the server's log.
 
 ## Look and feel
 
@@ -188,6 +192,9 @@ src/listing.js             town start page: what is public about an apartment (p
 src/calendar.js            the apartment's own calendar: the iCal feed for the portals, blocked dates, taken ranges, overlaps
 src/startPage.js           the start page and the page for hosts as sent: texts of the visitor's language written in, head tags
 src/levantoDemo.js         the hosts' places (six apartments, two villas, a flat in Bonassola): details, photos, codes, booking pages
+src/checkin.js             what a guest may store with the check-in link, and how long the link works
+src/logins.js              the hosts' logins: start, check, end on one or all devices
+src/files.js               deletes the files of deleted rows, and generated guest lists
 src/istat.js               ISTAT monthly summary + CSV
 src/filing.js              police filing (readiness, schedine, Test/Send) and recipe filings
 src/documents.js           receipt and formal-notice HTML

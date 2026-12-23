@@ -25,9 +25,11 @@ export function istatSummary(apt, period) {
   }
   return { period, apartment: apt.name, arrivals, presences, byCountry, bookings: bks.length };
 }
+/** A value that a spreadsheet would calculate (a guest can write "=…" as citizenship) is marked as text, as in the other exports. */
+const cell = x => `"${String(x).replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""')}"`;
 export function istatCsv(summary) {
   const rows = [["periodo", "struttura", "paese", "arrivi", "presenze"]];
   for (const [c, v] of Object.entries(summary.byCountry).sort()) rows.push([summary.period, summary.apartment, c, v.arrivals, v.presences]);
   rows.push([summary.period, summary.apartment, "TOTALE", summary.arrivals, summary.presences]);
-  return rows.map(r => r.map(x => `"${String(x).replace(/"/g, '""')}"`).join(";")).join("\n");
+  return rows.map(r => r.map(cell).join(";")).join("\n");
 }
