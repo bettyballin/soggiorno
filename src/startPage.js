@@ -2,18 +2,18 @@
  * The pages of the town site as the server sends them: the start page for guests (public/levanto.html) and the page
  * for hosts (public/levanto-hosts.html). The texts of the visitor's language are written into the HTML before it
  * leaves, so the page reads right before any script runs: no flash of English, and search engines and link
- * previews see each language under its own address (/?lang=it, /for-hosts?lang=de, ...). public/levanto.js does the
+ * previews see each language under its own address (/?lang=it, /for-hosts?lang=fr, ...). public/levanto.js does the
  * same replacement in the browser when the visitor switches language on the start page; the page for hosts has no
  * script, its language links load the page again.
  * The apartments are in the page as well when it leaves: as cards, and as data for the script. Each has an address of
- * its own (/apartments/12-its-name?lang=de): the start page with that apartment open, and with its name, its text
+ * its own (/apartments/12-its-name?lang=fr): the start page with that apartment open, and with its name, its text
  * and its picture in the head, so that a link passed on shows the apartment and not just the site.
  */
 import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
-import { LANGS } from "./listing.js";
+import { PAGE_LANGS } from "./listing.js";
 
 const pub = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "public");
 /** The two pages: the file, the address on the server, and the keys of the title and the description. */
@@ -22,7 +22,7 @@ export const PAGES = {
   hosts: { file: "levanto-hosts.html", path: "/for-hosts", title: "hp_title", desc: "hp_desc" },
 };
 const TEXTS = path.join(pub, "levanto-i18n.js"), CARDS = path.join(pub, "levanto-cards.js");
-const LOCALE = { it: "it_IT", en: "en_GB", de: "de_DE", fr: "fr_FR" };
+const LOCALE = { it: "it_IT", en: "en_GB", fr: "fr_FR" };
 const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 /** The dictionary, read from the file the browser loads too. */
@@ -59,14 +59,14 @@ export function shareImage(photo) {
 export function pageLang(query, acceptLanguage, saved) {
   // ?lang[toString]=x arrives as an object, and String() of that throws: only a plain string can name a language
   const q = typeof query === "string" ? query.toLowerCase() : "";
-  if (LANGS.includes(q)) return q;
-  if (LANGS.includes(saved)) return saved;
+  if (PAGE_LANGS.includes(q)) return q;
+  if (PAGE_LANGS.includes(saved)) return saved;
   const wanted = String(acceptLanguage ?? "").split(",").map((part, i) => {
     const [tag, ...params] = part.split(";");
     const weight = params.map(p => /^\s*q\s*=\s*([\d.]+)\s*$/.exec(p)).find(Boolean);
     return { code: tag.trim().slice(0, 2).toLowerCase(), q: weight ? Number(weight[1]) : 1, i };
   }).filter(w => w.q > 0).sort((a, b) => b.q - a.q || a.i - b.i);
-  return wanted.find(w => LANGS.includes(w.code))?.code || "en";
+  return wanted.find(w => PAGE_LANGS.includes(w.code))?.code || "en";
 }
 
 /**
@@ -100,7 +100,7 @@ export function renderStartPage(html, texts, lang, baseUrl, { address: addressOf
 
   const head = [
     `<link rel="canonical" href="${esc(address(lang))}">`,
-    ...LANGS.map(l => `<link rel="alternate" hreflang="${l}" href="${esc(address(l))}">`),
+    ...PAGE_LANGS.map(l => `<link rel="alternate" hreflang="${l}" href="${esc(address(l))}">`),
     `<link rel="alternate" hreflang="x-default" href="${esc(home ?? base + pathOf)}">`,
     `<meta property="og:url" content="${esc(address(lang))}">`,
     `<meta property="og:locale" content="${LOCALE[lang] || LOCALE.en}">`,

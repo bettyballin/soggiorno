@@ -5,7 +5,9 @@
 <title>6venti · Apartments by the sea in Levanto, one stop from the Cinque Terre</title>
 <meta name="description" content="Why Levanto is the easy base next to the Cinque Terre: a long beach, a medieval old town, a cycle path through old railway tunnels and Monterosso about five minutes away by train. Apartments in the centre of Levanto, rented out by their hosts.">
 <meta property="og:type" content="website"><meta property="og:site_name" content="6venti"><meta property="og:title" content="6venti · Apartments by the sea in Levanto, one stop from the Cinque Terre"><meta property="og:description" content="Why Levanto is the easy base next to the Cinque Terre: a long beach, a medieval old town, a cycle path through old railway tunnels and Monterosso about five minutes away by train. Apartments in the centre of Levanto, rented out by their hosts.">
-<meta name="theme-color" content="#f3e8d9">
+<meta name="theme-color" content="#ffffff">
+<link rel="preload" href="/fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/fonts/manrope.css">
 <link rel="stylesheet" href="/app.css">
 <link rel="stylesheet" href="/levanto.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='28.4' fill='%230A414C'/%3E%3Ccircle cx='32' cy='32' r='29.7' fill='none' stroke='%23D2A855' stroke-width='2.6'/%3E%3Cpath fill='%23E7D6B3' d='M32 32L47.56 16.44L32 24.4ZM32 32L47.56 47.56L39.6 32ZM32 32L16.44 47.56L24.4 32ZM32 32L16.44 16.44L32 24.4Z'/%3E%3Cpath fill='%23A38A62' d='M32 32L47.56 16.44L39.6 32ZM32 32L47.56 47.56L32 39.6ZM32 32L16.44 47.56L32 39.6ZM32 32L16.44 16.44L24.4 32Z'/%3E%3Cpath fill='%23D6C299' d='M32 32L32 4.5L26.63 26.63ZM32 32L32 59.5L26.63 37.37Z'/%3E%3Cpath fill='%23D3A95B' d='M32 32L32 4.5L37.37 26.63ZM32 32L32 59.5L37.37 37.37Z'/%3E%3Cpath fill='%23F4E8CE' d='M32 32L59.5 32L37.37 26.63ZM32 32L4.5 32L26.63 26.63Z'/%3E%3Cpath fill='%23917549' d='M32 32L59.5 32L37.37 37.37ZM32 32L4.5 32L26.63 37.37Z'/%3E%3Ccircle cx='32' cy='32' r='3.2' fill='%23D2A855'/%3E%3Ccircle cx='32' cy='32' r='1.98' fill='%230A3A44'/%3E%3C/svg%3E">
@@ -76,7 +78,7 @@
     </nav>
     <div class="top-r">
       <div class="seg langs" id="langs" role="group" aria-label="Language" data-i18n-attr="aria-label:lang_label">
-        <a href="/?lang=it" data-lang="it" lang="it" hreflang="it" title="Italiano">IT</a><a href="/?lang=en" data-lang="en" lang="en" hreflang="en" title="English">EN</a><a href="/?lang=de" data-lang="de" lang="de" hreflang="de" title="Deutsch">DE</a><a href="/?lang=fr" data-lang="fr" lang="fr" hreflang="fr" title="Français">FR</a>
+        <a href="/?lang=it" data-lang="it" lang="it" hreflang="it" title="Italiano">IT</a><a href="/?lang=en" data-lang="en" lang="en" hreflang="en" title="English">EN</a><a href="/?lang=fr" data-lang="fr" lang="fr" hreflang="fr" title="Français">FR</a>
       </div>
       <a class="btn ghost ib top-apts" href="#apartments" aria-label="Apartments" data-i18n-attr="aria-label:nav_apts"><svg class="ic" aria-hidden="true"><use href="#i-home"></use></svg></a>
       <a class="btn sm top-book" href="#book" data-book-link hidden data-i18n="nav_book">Book</a>
@@ -87,21 +89,21 @@
 
 <main id="main">
 
-<!-- ================= hero: the photo (sea) meets the name (sand) along a line of foam; on phones the photo is on top ================= -->
+<!-- ================= hero: the photo from edge to edge, ending in a wave; the name on the white below it ================= -->
 <section class="hero" id="top">
-  <div class="hero-art"><picture><source media="(max-width: 640px)" srcset="/img/levanto/small/hero-900.webp"><img src="/img/levanto/hero.webp" width="1536" height="1024" alt="A woman in a headscarf and sunglasses reads a book in a varnished wooden motorboat on the blue sea; behind her, green hills with villas run down to the shore" data-i18n-attr="alt:hero_alt" fetchpriority="high"></picture></div>
+  <div class="hero-art"><picture><source media="(max-width: 640px)" srcset="/img/levanto/small/hero-720.webp"><img src="/img/levanto/hero.webp" width="2000" height="1125" alt="The bay of Levanto from above: silvery olive trees in front, behind them the blue sea with a sailing boat, the curved beach and the red-roofed houses of the town at the foot of a rocky mountain" data-i18n-attr="alt:hero_alt" fetchpriority="high"></picture></div>
   <div class="hero-in">
     <p class="eyebrow"><svg class="ic sm" aria-hidden="true"><use href="#i-pin"></use></svg><span data-i18n="hero_eyebrow">Liguria · Riviera di Levante</span></p>
     <h1><span class="h1-name">Levanto</span> <span class="h1-tag" data-i18n="hero_tag">sea, surf &amp; the Cinque Terre next door</span></h1>
+    <div class="actions">
+      <a class="btn big" href="#apartments"><span data-i18n="hero_cta">See the apartments</span><svg class="ic" aria-hidden="true"><use href="#i-next"></use></svg></a>
+      <a class="btn ghost big" href="#why" data-i18n="hero_cta2">Why Levanto</a>
+    </div>
     <ul class="hero-facts">
       <li><svg class="ic" aria-hidden="true"><use href="#i-train"></use></svg><b data-i18n="hf1_n">5 min</b> <span data-i18n="hf1_l">by train to Monterosso</span></li>
       <li><svg class="ic" aria-hidden="true"><use href="#i-bike"></use></svg><b data-i18n="hf2_n">5.5 km</b> <span data-i18n="hf2_l">of cycle path by the sea</span></li>
       <li><svg class="ic" aria-hidden="true"><use href="#i-hike"></use></svg><b data-i18n="hf3_n">80 km</b> <span data-i18n="hf3_l">of footpaths</span></li>
     </ul>
-    <div class="actions">
-      <a class="btn big" href="#apartments"><span data-i18n="hero_cta">See the apartments</span><svg class="ic" aria-hidden="true"><use href="#i-next"></use></svg></a>
-      <a class="btn ghost big" href="#why" data-i18n="hero_cta2">Why Levanto</a>
-    </div>
   </div>
 </section>
 
@@ -109,7 +111,6 @@
 <section class="sec" id="apartments" aria-labelledby="apts-h">
   <div class="wrap">
     <div class="intro">
-      <p class="eyebrow" data-i18n="apts_eyebrow">Apartments</p>
       <h2 id="apts-h" data-i18n="apts_title">Apartments and villas in Levanto</h2>
     </div>
     <noscript><p class="fineprint" data-i18n="apts_noscript">Booking and the further photos need JavaScript. Please switch it on in your browser.</p></noscript>
@@ -130,11 +131,11 @@
   </div>
 </section>
 
-<!-- ================= booking: apartment, dates and guests, then on to the hosts' booking page (shown when an apartment has one) ================= -->
-<section class="sec deep book" id="book" aria-labelledby="book-h" hidden>
-  <div class="wrap">
+<!-- ================= booking: a photo from edge to edge and a white sheet over its lower edge with apartment, dates and guests, then on to the hosts' booking page (shown when an apartment has one) ================= -->
+<section class="sec book" id="book" aria-labelledby="book-h" hidden>
+  <div class="book-art"><img src="/img/levanto/apts/mesco-2.webp" srcset="/img/levanto/small/mesco-2-800.webp 800w, /img/levanto/apts/mesco-2.webp 1200w" sizes="(max-width: 580px) 581px, 100vw" width="1200" height="802" loading="lazy" decoding="async" alt="Villa Mesco in Levanto: a pale house with green shutters above a garden with palms, stone walls and steps with red flowers" data-i18n-attr="alt:bk_alt"></div>
+  <div class="wrap"><div class="bk-sheet">
     <div class="intro">
-      <p class="eyebrow" data-i18n="nav_book">Book</p>
       <h2 id="book-h" data-i18n="bk_title">When are you coming?</h2>
     </div>
     <form class="bk-form" id="bkForm" novalidate>
@@ -149,52 +150,40 @@
     </form>
     <p class="bk-done" id="bkDone" role="status"></p>
     <p class="fineprint" id="bkHint" data-i18n="bk_hint">Opens the hosts' booking page in a new tab. Price, booking and payment are there.</p>
-  </div>
+  </div></div>
 </section>
 
-<!-- ================= why Levanto: a magazine feature. The headline against white space, then the eight reasons as a numbered
-     list in two columns, each with its picture on the left ================= -->
+<!-- ================= why Levanto: the name of the section large, then eight reasons in one list. The first three with a symbol,
+     side by side; the others each a photograph and a text, half and half from edge to edge ================= -->
 <section class="sec" id="why" aria-labelledby="why-h">
-  <div class="wrap">
-    <div class="why-head">
-      <p class="eyebrow why-eye" data-i18n="why_eyebrow">Why Levanto</p>
-      <h2 class="why-title" id="why-h" data-i18n="why_title">Why choose Levanto</h2>
-    </div>
-    <ol class="why-list" role="list">
-      <li class="why-item">
-        <figure class="why-fig"><img src="/img/levanto/art/cinque-terre.svg" width="800" height="1000" loading="lazy" decoding="async" alt="A Cinque Terre village of tall pastel houses with green shutters and a bell tower on a rock above the sea, terraced vineyards behind it, and a regional train coming out of a tunnel along the water." data-i18n-attr="alt:why_r1_alt"></figure>
-        <div class="why-body"><h3 class="why-name" data-i18n="r1_t">The Cinque Terre, one stop away</h3><p class="why-text" data-i18n="r1_p">Monterosso is the next station, about 5 minutes away. Regional trains reach all five villages without a change, Riomaggiore in 20 to 25 minutes, and from the second half of March to early November the Cinque Terre Express leaves from here about every half hour.</p></div>
-      </li>
-      <li class="why-item">
-        <figure class="why-fig"><img src="/img/levanto/art/poster.svg" width="800" height="1000" loading="lazy" decoding="async" alt="Travel poster: a large yellow sun over a blue sea, a green headland and a small sailing boat, a red-and-white striped parasol and a deckchair on the sand, and the word LEVANTO in big letters." data-i18n-attr="alt:why_r2_alt"></figure>
-        <div class="why-body"><h3 class="why-name" data-i18n="r2_t">A long beach in the middle of town</h3><p class="why-text" data-i18n="r2_p">Almost a kilometre of sand and pebbles around the bay, with free stretches between the bathing establishments. Levanto held the Blue Flag every year from 2016 to 2026.</p></div>
-      </li>
-      <li class="why-item">
-        <figure class="why-fig"><img src="/img/levanto/art/tunnel.svg" width="800" height="1000" loading="lazy" decoding="async" alt="Inside an old railway tunnel by the sea, now a cycle path: lamps along the vaulted walls and two cyclists riding towards the bright opening onto the blue sea and a green headland." data-i18n-attr="alt:why_r3_alt"></figure>
-        <div class="why-body"><h3 class="why-name" data-i18n="r3_t">By bike through the old railway tunnels</h3><p class="why-text" data-i18n="r3_p">The coastal railway of 1874 is now a flat, asphalted path for cyclists and walkers: about 5.5 km by the sea, through lit tunnels, to Bonassola and Framura. Bikes can be rented in town.</p></div>
-      </li>
-      <li class="why-item">
-        <figure class="why-fig"><img src="/img/levanto/art/surf.webp" srcset="/img/levanto/small/surf-480.webp 480w, /img/levanto/art/surf.webp 800w" sizes="(max-width: 640px) 36vw, (max-width: 940px) 32vw, 250px" width="800" height="1000" loading="lazy" decoding="async" alt="Photo: a surfer in a black wetsuit on a turquoise board, crouched low on a breaking wave, the spray lit by the low sun, with dark cliffs behind." data-i18n-attr="alt:why_r4_alt"></figure>
-        <div class="why-body"><h3 class="why-name" data-i18n="r4_t">Waves for surfers</h3><p class="why-text" data-i18n="r4_p">One of the best-known surf spots in Liguria and northern Italy. The swell comes mainly from autumn to early spring; in summer the bay is usually calm, good for paddle boards and kayaks. A local surf school teaches beginners and rents boards.</p></div>
-      </li>
-      <li class="why-item">
-        <figure class="why-fig"><img src="/img/levanto/apts/mesco-8.webp" srcset="/img/levanto/small/mesco-8-640.webp 640w, /img/levanto/apts/mesco-8.webp 1200w" sizes="(max-width: 640px) 68vw, (max-width: 940px) 60vw, 470px" width="1200" height="802" loading="lazy" decoding="async" alt="View over umbrella pines and wooded slopes to the open sea and a headland, under a clear sky." data-i18n-attr="alt:why_r5_alt"></figure>
-        <div class="why-body"><h3 class="why-name" data-i18n="r5_t">Trails from the doorstep</h3><p class="why-text" data-i18n="r5_p">About 80 km of marked paths link the town with the hamlets in the hills. The classic walk crosses the Punta Mesco headland, in the national park, and reaches Monterosso in about three hours. No ticket is needed, but good shoes and water are.</p></div>
-      </li>
-      <li class="why-item">
-        <figure class="why-fig"><img src="/img/levanto/art/street.svg" width="800" height="1000" loading="lazy" decoding="async" alt="A narrow street in the old town between tall painted houses with green and blue shutters, with bicycles against a wall, a café table, an awning and potted plants, and a wooded hill at the end." data-i18n-attr="alt:why_r6_alt"></figure>
-        <div class="why-body"><h3 class="why-name" data-i18n="r6_t">A medieval town that is still lived in</h3><p class="why-text" data-i18n="r6_p">A loggia of 13th-century origin, the striped Gothic church of Sant'Andrea, town walls and a castle above the bay. A short walk away: a covered food market in the mornings and a street market on Wednesdays.</p></div>
-      </li>
-      <li class="why-item">
-        <figure class="why-fig"><img src="/img/levanto/art/bay.svg" width="800" height="1000" loading="lazy" decoding="async" alt="View from a terrace with a vine pergola, geraniums and a lemon tree over the roofs and bell tower of Levanto, the curved beach with rows of parasols, and the bay between green hills." data-i18n-attr="alt:why_r7_alt"></figure>
-        <div class="why-body"><h3 class="why-name" data-i18n="r7_t">Ligurian food and local wine</h3><p class="why-text" data-i18n="r7_p">Gattafin, large fried ravioli filled with wild herbs, are Levanto's own speciality. Then there are pesto, stuffed anchovies, olive oil from the Riviera and the wines of the Colline di Levanto DOC.</p></div>
-      </li>
-      <li class="why-item">
-        <figure class="why-fig"><img src="/img/levanto/art/coast-road.webp" srcset="/img/levanto/small/coast-road-480.webp 480w, /img/levanto/art/coast-road.webp 800w" sizes="(max-width: 640px) 36vw, (max-width: 940px) 32vw, 250px" width="800" height="1000" loading="lazy" decoding="async" alt="Photo: a red convertible with two people on a winding coast road between a stone wall and red flowers; below, a beach and a turquoise bay, and a villa on a wooded headland." data-i18n-attr="alt:why_r8_alt"></figure>
-        <div class="why-body"><h3 class="why-name" data-i18n="r8_t">Easier to reach, easier to stay</h3><p class="why-text" data-i18n="r8_p">InterCity trains stop here, and you can arrive by car. The centre is flat, and supermarkets, pharmacies, a playground and bike rental are close by: simpler with luggage, children or bikes than the steep villages next door.</p></div>
-      </li>
-    </ol>
+  <div class="wrap why-head">
+    <h2 class="why-title" id="why-h" data-i18n="why_title">Why choose Levanto</h2>
   </div>
+  <ol class="why-list" role="list">
+    <li class="why-item key"><span class="ico"><svg class="ic" aria-hidden="true"><use href="#i-train"></use></svg></span><div class="why-body"><h3 class="why-name" data-i18n="r1_t">The Cinque Terre, one stop away</h3><p class="why-text" data-i18n="r1_p">Monterosso is the next station, about 5 minutes away. Regional trains reach all five villages without a change, Riomaggiore in 20 to 25 minutes, and from the second half of March to early November the Cinque Terre Express leaves from here about every half hour.</p></div></li>
+    <li class="why-item key"><span class="ico"><svg class="ic" aria-hidden="true"><use href="#i-beach"></use></svg></span><div class="why-body"><h3 class="why-name" data-i18n="r2_t">A long beach in the middle of town</h3><p class="why-text" data-i18n="r2_p">Almost a kilometre of sand and pebbles around the bay, with free stretches between the bathing establishments. Levanto held the Blue Flag every year from 2016 to 2026.</p></div></li>
+    <li class="why-item key"><span class="ico"><svg class="ic" aria-hidden="true"><use href="#i-bike"></use></svg></span><div class="why-body"><h3 class="why-name" data-i18n="r3_t">By bike through the old railway tunnels</h3><p class="why-text" data-i18n="r3_p">The coastal railway of 1874 is now a flat, asphalted path for cyclists and walkers: about 5.5 km by the sea, through lit tunnels, to Bonassola and Framura. Bikes can be rented in town.</p></div></li>
+    <li class="why-item pic">
+      <figure class="why-fig"><img src="/img/levanto/art/surf.webp" srcset="/img/levanto/small/surf-480.webp 480w, /img/levanto/art/surf.webp 800w" sizes="(max-width: 700px) 100vw, 50vw" width="800" height="1000" loading="lazy" decoding="async" alt="Photo: a surfer in a black wetsuit on a turquoise board, crouched low on a breaking wave, the spray lit by the low sun, with dark cliffs behind." data-i18n-attr="alt:why_r4_alt"></figure>
+      <div class="why-body"><h3 class="why-name" data-i18n="r4_t">Waves for surfers</h3><p class="why-text" data-i18n="r4_p">One of the best-known surf spots in Liguria and northern Italy. The swell comes mainly from autumn to early spring; in summer the bay is usually calm, good for paddle boards and kayaks. A local surf school teaches beginners and rents boards.</p></div>
+    </li>
+    <li class="why-item pic">
+      <figure class="why-fig"><img src="/img/levanto/apts/mesco-8.webp" srcset="/img/levanto/small/mesco-8-800.webp 800w, /img/levanto/apts/mesco-8.webp 1200w" sizes="(max-width: 700px) 143vw, (max-width: 1025px) 684px, 67vw" width="1200" height="802" loading="lazy" decoding="async" alt="View over umbrella pines and wooded slopes to the open sea and a headland, under a clear sky." data-i18n-attr="alt:why_r5_alt"></figure>
+      <div class="why-body"><h3 class="why-name" data-i18n="r5_t">Trails from the doorstep</h3><p class="why-text" data-i18n="r5_p">About 80 km of marked paths link the town with the hamlets in the hills. The classic walk crosses the Punta Mesco headland, in the national park, and reaches Monterosso in about three hours. No ticket is needed, but good shoes and water are.</p></div>
+    </li>
+    <li class="why-item pic">
+      <figure class="why-fig"><img src="/img/levanto/apts/charlot-8.webp" srcset="/img/levanto/small/charlot-8-800.webp 800w, /img/levanto/apts/charlot-8.webp 1200w" sizes="(max-width: 700px) 143vw, (max-width: 1025px) 684px, 67vw" width="1200" height="802" loading="lazy" decoding="async" alt="View from a window in Levanto over a garden with a flowering bougainvillea to a yellow house with arched windows and green shutters and a tall pink house with grey shutters." data-i18n-attr="alt:why_r6_alt"></figure>
+      <div class="why-body"><h3 class="why-name" data-i18n="r6_t">A medieval town that is still lived in</h3><p class="why-text" data-i18n="r6_p">A loggia of 13th-century origin, the striped Gothic church of Sant'Andrea, town walls and a castle above the bay. A short walk away: a covered food market in the mornings and a street market on Wednesdays.</p></div>
+    </li>
+    <li class="why-item pic">
+      <figure class="why-fig"><img src="/img/levanto/apts/nespolo-8.webp" srcset="/img/levanto/small/nespolo-8-800.webp 800w, /img/levanto/apts/nespolo-8.webp 1200w" sizes="(max-width: 700px) 143vw, (max-width: 1025px) 684px, 67vw" width="1200" height="802" loading="lazy" decoding="async" alt="A terrace of natural stone in the hills with a laid table, armchairs and a barbecue under a sun sail, green slopes all around." data-i18n-attr="alt:why_r7_alt"></figure>
+      <div class="why-body"><h3 class="why-name" data-i18n="r7_t">Ligurian food and local wine</h3><p class="why-text" data-i18n="r7_p">Gattafin, large fried ravioli filled with wild herbs, are Levanto's own speciality. Then there are pesto, stuffed anchovies, olive oil from the Riviera and the wines of the Colline di Levanto DOC.</p></div>
+    </li>
+    <li class="why-item pic">
+      <figure class="why-fig"><img src="/img/levanto/art/coast-road.webp" srcset="/img/levanto/small/coast-road-480.webp 480w, /img/levanto/art/coast-road.webp 800w" sizes="(max-width: 700px) 100vw, 50vw" width="800" height="1000" loading="lazy" decoding="async" alt="Photo: a red convertible with two people on a winding coast road between a stone wall and red flowers; below, a beach and a turquoise bay, and a villa on a wooded headland." data-i18n-attr="alt:why_r8_alt"></figure>
+      <div class="why-body"><h3 class="why-name" data-i18n="r8_t">Easier to reach, easier to stay</h3><p class="why-text" data-i18n="r8_p">InterCity trains stop here, and you can arrive by car. The centre is flat, and supermarkets, pharmacies, a playground and bike rental are close by: simpler with luggage, children or bikes than the steep villages next door.</p></div>
+    </li>
+  </ol>
 
   <!-- the coast by train: a relief map that travels from Levanto to La Spezia as the page scrolls (levanto.js, "coast").
        Without script, with reduced motion and in print it is one still picture with the list of stops below.
@@ -264,18 +253,18 @@
       <div class="pcol">
         <h3 data-i18n="get_title">Getting here</h3>
         <div class="acc">
-          <details><summary><span class="ico sea"><svg class="ic" aria-hidden="true"><use href="#i-train"></use></svg></span><b data-i18n="get_train_t">By train</b><svg class="ic more" aria-hidden="true"><use href="#i-plus"></use></svg></summary><p data-i18n="get_train_p">Levanto has its own station on the Genoa–Pisa line, 10 to 15 minutes on foot from the beach. Fast trains from Genoa take 1 h to 1 h 15, InterCity trains from Pisa about 1 h 20, and direct InterCity trains from Milan about 3 hours.</p></details>
-          <details><summary><span class="ico sand"><svg class="ic" aria-hidden="true"><use href="#i-car"></use></svg></span><b data-i18n="get_car_t">By car</b><svg class="ic more" aria-hidden="true"><use href="#i-plus"></use></svg></summary><p data-i18n="get_car_p">Leave the A12 motorway at Carrodano–Levanto and follow the winding road for about 12 km (15 to 20 minutes). Most parking in town is paid, and the historic centre is a limited-traffic zone.</p></details>
-          <details><summary><span class="ico foam"><svg class="ic" aria-hidden="true"><use href="#i-plane"></use></svg></span><b data-i18n="get_air_t">By plane</b><svg class="ic more" aria-hidden="true"><use href="#i-plus"></use></svg></summary><p data-i18n="get_air_p">The nearest airports are Genoa (about 90 km) and Pisa (about 110 km). From both you continue by train; allow two to three hours in all.</p></details>
+          <details><summary><span class="ico"><svg class="ic" aria-hidden="true"><use href="#i-train"></use></svg></span><b data-i18n="get_train_t">By train</b><svg class="ic more" aria-hidden="true"><use href="#i-plus"></use></svg></summary><p data-i18n="get_train_p">Levanto has its own station on the Genoa–Pisa line, 10 to 15 minutes on foot from the beach. Fast trains from Genoa take 1 h to 1 h 15, InterCity trains from Pisa about 1 h 20, and direct InterCity trains from Milan about 3 hours.</p></details>
+          <details><summary><span class="ico"><svg class="ic" aria-hidden="true"><use href="#i-car"></use></svg></span><b data-i18n="get_car_t">By car</b><svg class="ic more" aria-hidden="true"><use href="#i-plus"></use></svg></summary><p data-i18n="get_car_p">Leave the A12 motorway at Carrodano–Levanto and follow the winding road for about 12 km (15 to 20 minutes). Most parking in town is paid, and the historic centre is a limited-traffic zone.</p></details>
+          <details><summary><span class="ico"><svg class="ic" aria-hidden="true"><use href="#i-plane"></use></svg></span><b data-i18n="get_air_t">By plane</b><svg class="ic more" aria-hidden="true"><use href="#i-plus"></use></svg></summary><p data-i18n="get_air_p">The nearest airports are Genoa (about 90 km) and Pisa (about 110 km). From both you continue by train; allow two to three hours in all.</p></details>
         </div>
       </div>
       <div class="pcol">
         <h3 data-i18n="when_title">When to come</h3>
         <div class="acc seasons">
-          <details><summary><span class="ico foam"><svg class="ic" aria-hidden="true"><use href="#i-flower"></use></svg></span><b data-i18n="s1_t">Spring</b><span class="months" data-i18n="s1_m">March – May</span><svg class="ic more" aria-hidden="true"><use href="#i-plus"></use></svg></summary><p data-i18n="s1_p">Daytime highs of 14 to 21 °C: walking weather. The Cinque Terre Express starts again in the second half of March and the boats in spring; in May the Mangialunga food walk crosses the valley.</p></details>
-          <details><summary><span class="ico sun"><svg class="ic" aria-hidden="true"><use href="#i-sun"></use></svg></span><b data-i18n="s2_t">Summer</b><span class="months" data-i18n="s2_m">June – August</span><svg class="ic more" aria-hidden="true"><use href="#i-plus"></use></svg></summary><p data-i18n="s2_p">Highs of 25 to 29 °C, the sea at 24 to 27 °C in July and August. Lifeguards at the bathing establishments, evening concerts, and on 24 and 25 July the Festa del Mare, with a procession to the sea and candles floating on the bay.</p></details>
-          <details><summary><span class="ico sand"><svg class="ic" aria-hidden="true"><use href="#i-leaf"></use></svg></span><b data-i18n="s3_t">Autumn</b><span class="months" data-i18n="s3_m">September – November</span><svg class="ic more" aria-hidden="true"><use href="#i-plus"></use></svg></summary><p data-i18n="s3_p">The sea stays warm into October (19 to 23 °C) and the town is quieter. October and November are the rainiest months and bring the first surf swells.</p></details>
-          <details><summary><span class="ico sea"><svg class="ic" aria-hidden="true"><use href="#i-wave"></use></svg></span><b data-i18n="s4_t">Winter</b><span class="months" data-i18n="s4_m">December – February</span><svg class="ic more" aria-hidden="true"><use href="#i-plus"></use></svg></summary><p data-i18n="s4_p">A quiet town that stays open: highs of about 11 to 12 °C, walks on clear days, and the main season for surfers.</p></details>
+          <details><summary><span class="ico"><svg class="ic" aria-hidden="true"><use href="#i-flower"></use></svg></span><b data-i18n="s1_t">Spring</b><span class="months" data-i18n="s1_m">March – May</span><svg class="ic more" aria-hidden="true"><use href="#i-plus"></use></svg></summary><p data-i18n="s1_p">Daytime highs of 14 to 21 °C: walking weather. The Cinque Terre Express starts again in the second half of March and the boats in spring; in May the Mangialunga food walk crosses the valley.</p></details>
+          <details><summary><span class="ico"><svg class="ic" aria-hidden="true"><use href="#i-sun"></use></svg></span><b data-i18n="s2_t">Summer</b><span class="months" data-i18n="s2_m">June – August</span><svg class="ic more" aria-hidden="true"><use href="#i-plus"></use></svg></summary><p data-i18n="s2_p">Highs of 25 to 29 °C, the sea at 24 to 27 °C in July and August. Lifeguards at the bathing establishments, evening concerts, and on 24 and 25 July the Festa del Mare, with a procession to the sea and candles floating on the bay.</p></details>
+          <details><summary><span class="ico"><svg class="ic" aria-hidden="true"><use href="#i-leaf"></use></svg></span><b data-i18n="s3_t">Autumn</b><span class="months" data-i18n="s3_m">September – November</span><svg class="ic more" aria-hidden="true"><use href="#i-plus"></use></svg></summary><p data-i18n="s3_p">The sea stays warm into October (19 to 23 °C) and the town is quieter. October and November are the rainiest months and bring the first surf swells.</p></details>
+          <details><summary><span class="ico"><svg class="ic" aria-hidden="true"><use href="#i-wave"></use></svg></span><b data-i18n="s4_t">Winter</b><span class="months" data-i18n="s4_m">December – February</span><svg class="ic more" aria-hidden="true"><use href="#i-plus"></use></svg></summary><p data-i18n="s4_p">A quiet town that stays open: highs of about 11 to 12 °C, walks on clear days, and the main season for surfers.</p></details>
         </div>
       </div>
     </div>
@@ -287,21 +276,20 @@
 <section class="sec shore" id="guests" aria-labelledby="guests-h">
   <div class="wrap">
     <div class="intro">
-      <p class="eyebrow" data-i18n="g_eyebrow">For guests</p>
       <h2 id="guests-h" data-i18n="g_title">Booked in three steps</h2>
     </div>
     <ol class="tiles flow">
-      <li><details class="tile"><summary><span class="ico sea"><svg class="ic" aria-hidden="true"><use href="#i-home"></use></svg><span class="n">1</span></span><h3 data-i18n="g1_t">Choose</h3><svg class="ic more" aria-hidden="true"><use href="#i-plus"></use></svg></summary><p data-i18n="g1_p">Pick an apartment, your dates and the number of guests.</p></details></li>
-      <li><details class="tile"><summary><span class="ico sea"><svg class="ic" aria-hidden="true"><use href="#i-cal"></use></svg><span class="n">2</span></span><h3 id="g2T" data-i18n="g2_t">Book online</h3><svg class="ic more" aria-hidden="true"><use href="#i-plus"></use></svg></summary><p id="g2P" data-i18n="g2_p">The hosts' booking page shows whether your dates are free and what they cost. You book and pay there.</p></details></li>
-      <li><details class="tile"><summary><span class="ico sea"><svg class="ic" aria-hidden="true"><use href="#i-key"></use></svg><span class="n">3</span></span><h3 data-i18n="g3_t">Arrive</h3><svg class="ic more" aria-hidden="true"><use href="#i-plus"></use></svg></summary><p data-i18n="g3_p">Each listing shows its check-in and check-out times. Bring an identity document for every guest.</p></details></li>
+      <li><details class="tile"><summary><span class="ico"><svg class="ic" aria-hidden="true"><use href="#i-home"></use></svg><span class="n">1</span></span><h3 data-i18n="g1_t">Choose</h3><svg class="ic more" aria-hidden="true"><use href="#i-plus"></use></svg></summary><p data-i18n="g1_p">Pick an apartment, your dates and the number of guests.</p></details></li>
+      <li><details class="tile"><summary><span class="ico"><svg class="ic" aria-hidden="true"><use href="#i-cal"></use></svg><span class="n">2</span></span><h3 id="g2T" data-i18n="g2_t">Book online</h3><svg class="ic more" aria-hidden="true"><use href="#i-plus"></use></svg></summary><p id="g2P" data-i18n="g2_p">The hosts' booking page shows whether your dates are free and what they cost. You book and pay there.</p></details></li>
+      <li><details class="tile"><summary><span class="ico"><svg class="ic" aria-hidden="true"><use href="#i-key"></use></svg><span class="n">3</span></span><h3 data-i18n="g3_t">Arrive</h3><svg class="ic more" aria-hidden="true"><use href="#i-plus"></use></svg></summary><p data-i18n="g3_p">Each listing shows its check-in and check-out times. Bring an identity document for every guest.</p></details></li>
     </ol>
     <div class="guest-more">
       <div class="know">
         <h3 data-i18n="d_good">Good to know</h3>
         <div class="acc">
-          <details><summary><span class="ico sand"><svg class="ic" aria-hidden="true"><use href="#i-tax"></use></svg></span><b data-i18n="k1_t">Tourist tax</b><svg class="ic more" aria-hidden="true"><use href="#i-plus"></use></svg></summary><p data-i18n="k1_p">Levanto charges €1.50 per person and night in apartments (rate confirmed for 2026), for at most three nights in a row; children under 14 do not pay. Each listing shows the rule its host applies.</p></details>
-          <details><summary><span class="ico sand"><svg class="ic" aria-hidden="true"><use href="#i-id"></use></svg></span><b data-i18n="k2_t">Identity documents</b><svg class="ic more" aria-hidden="true"><use href="#i-plus"></use></svg></summary><p data-i18n="k2_p">Italian law obliges hosts to report every guest, children included, to the police: within 24 hours of arrival, or within six hours when the stay is no longer than a day. On arrival the host must also check that each guest is the person in their document. Bring a passport or identity card for everyone.</p></details>
-          <details><summary><span class="ico sand"><svg class="ic" aria-hidden="true"><use href="#i-shield"></use></svg></span><b data-i18n="k3_t">Registered rentals</b><svg class="ic more" aria-hidden="true"><use href="#i-plus"></use></svg></summary><p data-i18n="k3_p">Every holiday rental here shows its CIN, the national identification code that tourist rentals in Italy must state in every advert. Apartments in Liguria also have a regional code, the CITRA.</p></details>
+          <details><summary><span class="ico"><svg class="ic" aria-hidden="true"><use href="#i-tax"></use></svg></span><b data-i18n="k1_t">Tourist tax</b><svg class="ic more" aria-hidden="true"><use href="#i-plus"></use></svg></summary><p data-i18n="k1_p">Levanto charges €1.50 per person and night in apartments (rate confirmed for 2026), for at most three nights in a row; children under 14 do not pay. Each listing shows the rule its host applies.</p></details>
+          <details><summary><span class="ico"><svg class="ic" aria-hidden="true"><use href="#i-id"></use></svg></span><b data-i18n="k2_t">Identity documents</b><svg class="ic more" aria-hidden="true"><use href="#i-plus"></use></svg></summary><p data-i18n="k2_p">Italian law obliges hosts to report every guest, children included, to the police: within 24 hours of arrival, or within six hours when the stay is no longer than a day. On arrival the host must also check that each guest is the person in their document. Bring a passport or identity card for everyone.</p></details>
+          <details><summary><span class="ico"><svg class="ic" aria-hidden="true"><use href="#i-shield"></use></svg></span><b data-i18n="k3_t">Registered rentals</b><svg class="ic more" aria-hidden="true"><use href="#i-plus"></use></svg></summary><p data-i18n="k3_p">Every holiday rental here shows its CIN, the national identification code that tourist rentals in Italy must state in every advert. Apartments in Liguria also have a regional code, the CITRA.</p></details>
         </div>
       </div>
       <div class="faq" id="faq">
@@ -331,7 +319,7 @@
   </div>
   <div class="wrap fsmall"><div>
     <p data-i18n="f_note">Information about Levanto was checked in December 2026. Timetables, prices and rules change: please check before you travel.</p>
-    <p data-i18n="f_credits">Illustrations drawn for this site. Apartment photos from the hosts' listings.</p>
+    <p data-i18n="f_credits">Photos of the apartments, houses and gardens from the hosts' listings.</p>
     <p data-i18n="f_map">Map: © OpenStreetMap contributors (ODbL). Terrain from Terrain Tiles: Europe terrain data produced using Copernicus data and information funded by the European Union – EU-DEM layers; global ETOPO1 terrain data, U.S. National Oceanic and Atmospheric Administration; SRTM terrain data courtesy of the U.S. Geological Survey.</p>
   </div></div>
 </footer>
@@ -399,7 +387,7 @@
         <div class="actions"><button type="button" class="btn" id="rsClose" data-i18n="rd_close">Back to the apartments</button></div>
       </div>
       <div class="req-done" id="reqDone" hidden tabindex="-1">
-        <span class="ico good"><svg class="ic lg" aria-hidden="true"><use href="#i-check"></use></svg></span>
+        <span class="ico"><svg class="ic lg" aria-hidden="true"><use href="#i-check"></use></svg></span>
         <h3 data-i18n="rd_title">Request sent</h3>
         <p id="rdSummary"></p>
         <p class="muted" id="rdNext"></p>

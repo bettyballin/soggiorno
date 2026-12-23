@@ -705,7 +705,7 @@ test("the host's switch: booking requests on this site instead of the booking pa
   assert.equal(said.length, 4, "the label, its tip, the request and the note; the two pages are a choice of one");
   for (const k of [...said, "Opens your booking page (vacation-bookings.com)", "Opens your contact page"]) assert.equal(texts.split(JSON.stringify(k) + ": ").length - 1, 3, `"${k}" in Italian, German and French`);
   assert.ok(script.includes("const pickable = a => bookable(a) || canAsk(a);") && script.includes("state.apts.some(pickable)") && script.includes("if (!bookable(a)) return askFor(f, a, v);"));
-  for (const l of L.LANGS) assert.ok(T[l].bk_hint_ask && T[l].bk_hint_ask !== T[l].bk_hint, l);
+  for (const l of L.PAGE_LANGS) assert.ok(T[l].bk_hint_ask && T[l].bk_hint_ask !== T[l].bk_hint, l);
 });
 
 test("old booking requests and old mail copies are deleted after their retention periods", () => {
@@ -890,12 +890,12 @@ function fallbackTexts(html = PAGE) {
   return { out, problems };
 }
 
-test("texts: all four languages have the same keys, with matching placeholders", () => {
-  assert.deepEqual(Object.keys(T).sort(), ["de", "en", "fr", "it"]);
+test("texts: all three languages have the same keys, with matching placeholders", () => {
+  assert.deepEqual(Object.keys(T).sort(), [...L.PAGE_LANGS].sort());
   const keys = Object.keys(T.en);
   assert.ok(keys.length > 200);
   const slots = s => (s.match(/\{\w+\}/g) || []).sort().join(" ");
-  for (const l of ["it", "de", "fr"]) {
+  for (const l of ["it", "fr"]) {
     assert.deepEqual(Object.keys(T[l]).filter(k => !(k in T.en)), [], l + ": keys that English does not have");
     assert.deepEqual(keys.filter(k => !(k in T[l])), [], l + ": missing keys");
     for (const k of keys) {
@@ -914,7 +914,7 @@ test("texts: figures are the same in every language", () => {
     for (const w of worded[k] || []) { const i = list.indexOf(w); if (i >= 0) list.splice(i, 1); }
     return list.map(Number).sort((a, b) => a - b).join(" ");
   };
-  for (const k of Object.keys(T.en)) for (const l of ["it", "de", "fr"]) assert.equal(figures(T[l][k], k), figures(T.en[k], k), `${l}.${k}: figures differ from English`);
+  for (const k of Object.keys(T.en)) for (const l of ["it", "fr"]) assert.equal(figures(T[l][k], k), figures(T.en[k], k), `${l}.${k}: figures differ from English`);
 });
 
 test("pages: every text key exists, and the English written into each page is the English of the dictionary", () => {
@@ -941,22 +941,25 @@ test("pages: every text key exists, and the English written into each page is th
 });
 
 test("the server sends the page in the visitor's language", () => {
-  assert.equal(pageLang("de", "fr-FR,fr;q=0.9"), "de", "the address wins");
+  assert.equal(pageLang("it", "fr-FR,fr;q=0.9"), "it", "the address wins");
   assert.equal(pageLang("xx", "fr-FR,fr;q=0.9,en;q=0.8"), "fr");
-  assert.equal(pageLang(undefined, "sv-SE,sv;q=0.9,de-CH;q=0.8,en;q=0.7"), "de", "first language of the browser that the page has");
+  assert.equal(pageLang(undefined, "sv-SE,sv;q=0.9,it-CH;q=0.8,en;q=0.7"), "it", "first language of the browser that the page has");
   assert.equal(pageLang(undefined, "en;q=0.5, it;q=0.9"), "it", "by weight");
   assert.equal(pageLang(undefined, "it;q=0, fr"), "fr");
-  assert.equal(pageLang(["de", "fr"], "*"), "en");
-  assert.equal(pageLang({ toString: "x" }, "de"), "de", "?lang[toString]=x arrives as an object: no language, and no error");
+  assert.equal(pageLang(["it", "fr"], "*"), "en");
+  assert.equal(pageLang({ toString: "x" }, "fr"), "fr", "?lang[toString]=x arrives as an object: no language, and no error");
   assert.equal(pageLang(undefined, undefined), "en");
   // the language chosen here before (cookie) comes after the address and before the browser's
-  assert.equal(pageLang(undefined, "fr-FR,fr;q=0.9", "de"), "de");
-  assert.equal(pageLang("it", "fr-FR,fr;q=0.9", "de"), "it");
+  assert.equal(pageLang(undefined, "fr-FR,fr;q=0.9", "it"), "it");
+  assert.equal(pageLang("en", "fr-FR,fr;q=0.9", "it"), "en");
+  // German, which the pages had until December 2026: old links and an earlier choice lead to the browser's next language, else English
+  assert.equal(pageLang("de", "de-DE,de;q=0.9,fr;q=0.5", "de"), "fr");
+  assert.equal(pageLang("de", "de-DE,de;q=0.9", "de"), "en");
   assert.equal(pageLang("xx", "fr", "zz"), "fr");
   assert.equal(pageLang(undefined, undefined, "__proto__"), "en");
 
   const tags = s => s.slice(s.indexOf("<body")).match(/<\/?[a-z0-9]+/g).join(" ");
-  for (const lang of ["en", "it", "de", "fr"]) {
+  for (const lang of L.PAGE_LANGS) {
     const page = renderStartPage(html, T, lang, "https://example.test/");
     assert.ok(page.includes(`<html lang="${lang}"`));
     const { out, problems } = fallbackTexts(page);
@@ -971,12 +974,12 @@ test("the server sends the page in the visitor's language", () => {
     assert.ok(head.includes(`<meta name="description" content="${T[lang].meta_desc}">`));
     assert.ok(head.includes(`<meta property="og:title" content="${T[lang].title}">`));
     assert.ok(head.includes(`<link rel="canonical" href="https://example.test/?lang=${lang}">`));
-    for (const l of ["en", "it", "de", "fr"]) assert.ok(head.includes(`<link rel="alternate" hreflang="${l}" href="https://example.test/?lang=${l}">`));
+    for (const l of L.PAGE_LANGS) assert.ok(head.includes(`<link rel="alternate" hreflang="${l}" href="https://example.test/?lang=${l}">`));
     assert.ok(head.includes('<link rel="alternate" hreflang="x-default" href="https://example.test/">'));
     assert.ok(head.includes('<meta property="og:image" content="https://example.test/img/levanto/share.jpg">'));
     // the language switch is a row of links that work without the script; the current one is marked
     const switcher = /<div class="seg langs"[^>]*>([\s\S]*?)<\/div>/.exec(page)[1];
-    for (const l of ["en", "it", "de", "fr"]) assert.ok(switcher.includes(`<a href="/?lang=${l}" data-lang="${l}" lang="${l}" hreflang="${l}"`), "language link " + l);
+    for (const l of L.PAGE_LANGS) assert.ok(switcher.includes(`<a href="/?lang=${l}" data-lang="${l}" lang="${l}" hreflang="${l}"`), "language link " + l);
     assert.deepEqual([...switcher.matchAll(/data-lang="(\w+)"[^>]*aria-current="true"/g)].map(m => m[1]), [lang]);
     assert.equal(page.split(`href="/legal/privacy-guest.html?lang=${lang}"`).length - 1, 2, "both links to the privacy notice carry the language");
     assert.ok(!page.includes('href="/legal/privacy-guest.html"'));
@@ -989,7 +992,7 @@ test("the server sends the page in the visitor's language", () => {
     const hhead = hosts.slice(0, hosts.indexOf("</head>"));
     assert.ok(hhead.includes(`<title>${T[lang].hp_title}</title>`) && hhead.includes(`<meta name="description" content="${T[lang].hp_desc}">`));
     assert.ok(hhead.includes(`<link rel="canonical" href="https://example.test/for-hosts?lang=${lang}">`));
-    for (const l of ["en", "it", "de", "fr"]) {
+    for (const l of L.PAGE_LANGS) {
       assert.ok(hhead.includes(`<link rel="alternate" hreflang="${l}" href="https://example.test/for-hosts?lang=${l}">`));
       assert.ok(hosts.includes(`<a href="/for-hosts?lang=${l}" data-lang="${l}" lang="${l}" hreflang="${l}"`), "language link " + l);
     }
@@ -1009,7 +1012,7 @@ test("the server sends the page in the visitor's language", () => {
   assert.ok(odd.includes('alt="x&quot; onload=&quot;y"'));
   // an unknown language falls back to English, and the files on disk render too
   assert.ok(renderStartPage(html, T, "xx", "http://h").includes(`<title>${T.en.title}</title>`));
-  assert.ok(startPage("de", "http://h").includes(`<title>${T.de.title}</title>`));
+  assert.ok(startPage("it", "http://h").includes(`<title>${T.it.title}</title>`));
   assert.ok(sitePage("hosts", "fr", "http://h").includes(`<title>${T.fr.hp_title}</title>`));
 });
 
@@ -1041,11 +1044,11 @@ test("page: every icon and every in-page link has its target", () => {
   ids.add("aptsData"); // the list of apartments, put into the page by the server (putApartments)
   for (const m of html.matchAll(/href="#([a-z][\w-]*)"/g)) if (!m[1].startsWith("i-")) assert.ok(ids.has(m[1]), "link to #" + m[1] + " has no target");
   for (const m of script.matchAll(/\$\("([\w-]+)"\)/g)) assert.ok(ids.has(m[1]), `the script looks for #${m[1]}, which the page does not have`);
-  for (const lang of L.LANGS) assert.ok(html.includes(`<a href="/?lang=${lang}" data-lang="${lang}"`), "language link " + lang);
+  for (const lang of L.PAGE_LANGS) assert.ok(html.includes(`<a href="/?lang=${lang}" data-lang="${lang}"`), "language link " + lang);
   // the page is sent with a content-security policy that allows no inline script or style (src/server.js)
   assert.ok(!/<[^>]+\sstyle=|<style|<[^>]+\son[a-z]+=|<script(?![^>]*\ssrc=)/i.test(html), "no inline style, script or event handler in the page");
   assert.ok(!/style="|\son[a-z]+="|setAttribute\("style"|cssText/.test(script), "none written by the script either");
-  for (const f of ["/levanto.css", "/levanto.js", "/levanto-cards.js", "/levanto-i18n.js", "/img/levanto/hero.webp", "/img/levanto/small/hero-900.webp"]) { assert.ok(html.includes(f), f + " is not referenced"); assert.ok(fs.existsSync("public" + f), f + " is missing"); }
+  for (const f of ["/levanto.css", "/levanto.js", "/levanto-cards.js", "/levanto-i18n.js", "/img/levanto/hero.webp", "/img/levanto/small/hero-720.webp"]) { assert.ok(html.includes(f), f + " is not referenced"); assert.ok(fs.existsSync("public" + f), f + " is missing"); }
 
   // the page for hosts: its own few symbols, the same logo, no script at all
   const hsymbols = new Map([...HOSTS.matchAll(/<symbol id="(i-[a-z0-9-]+)"[^\n]*/g)].map(m => [m[1], m[0]]));
@@ -1056,7 +1059,7 @@ test("page: every icon and every in-page link has its target", () => {
   const hids = new Set([...HOSTS.matchAll(/\sid="([^"]+)"/g)].map(m => m[1]));
   for (const m of HOSTS.matchAll(/href="#([a-z][\w-]*)"/g)) if (!m[1].startsWith("i-")) assert.ok(hids.has(m[1]), "page for hosts: link to #" + m[1] + " has no target");
   assert.ok(!/<[^>]+\sstyle=|<style|<[^>]+\son[a-z]+=|<script/i.test(HOSTS), "no script and no inline style on the page for hosts");
-  for (const lang of L.LANGS) assert.ok(HOSTS.includes(`<a href="/for-hosts?lang=${lang}" data-lang="${lang}"`), "page for hosts: language link " + lang);
+  for (const lang of L.PAGE_LANGS) assert.ok(HOSTS.includes(`<a href="/for-hosts?lang=${lang}" data-lang="${lang}"`), "page for hosts: language link " + lang);
 });
 
 test("booking: the form sends the visitor to the hosts' booking page with the dates and the guests, and nothing else", () => {
@@ -1065,24 +1068,25 @@ test("booking: the form sends the visitor to the hosts' booking page with the da
     assert.ok(html.includes(`id="${id}"`), "the page has no #" + id); assert.ok(script.includes(`"${id}"`), "the script does not use #" + id);
   }
   // hidden until the list shows that an apartment can be booked, and so are the links to it
-  assert.match(html, /<section class="sec deep book" id="book"[^>]*\shidden>/);
+  assert.match(html, /<section class="sec book" id="book"[^>]*\shidden>/);
   const links = [...html.matchAll(/<a\b[^>]*href="#book"[^>]*>/g)].map(m => m[0]);
   assert.ok(links.length >= 3 && links.every(a => /\sdata-book-link\s[^>]*\bhidden\b/.test(a)), "every link to the form is hidden with it");
   // the address is the one the server gave, with five values added; the page's policy lets no form leave the site, so it is a link
   const fn = /function bookingUrl\(a, v\) \{([\s\S]*?)\n  \}/.exec(script)[1];
   assert.deepEqual([...fn.matchAll(/\["(\w+)", /g)].map(m => m[1]), ["locale", "checkin", "checkout", "adults", "children"]);
   assert.match(fn, /new URL\(a\.booking_url\)/);
-  assert.match(script, /const BOOK_LOCALE = \{ it: "it_IT", en: "en_GB", de: "de_DE", fr: "fr_FR" \}/);
+  assert.match(script, /const BOOK_LOCALE = \{ it: "it_IT", en: "en_GB", fr: "fr_FR" \}/);
   assert.match(script, /window\.open\(url, "_blank", "noopener,noreferrer"\)/);
   assert.match(script, /rel="noopener noreferrer"/);
   assert.ok(!/<form\b[^>]*\saction=/.test(html), "no form posts anywhere by itself");
 });
 
 test("the pictures of the reasons are there, stay light, load nothing from elsewhere and are described in every language", () => {
-  // one picture per reason, drawn or photographed (SVG, JPEG, PNG or WebP), so that they can be replaced: README, "The reasons"
+  // the first three reasons have a symbol, the others a picture each (SVG, JPEG, PNG or WebP) that can be replaced: README, "The reasons"
   const block = html.slice(html.indexOf('<section class="sec" id="why"'), html.indexOf('<div class="journey" id="coast">'));
   const pictures = [...block.matchAll(/<figure class="why-fig"><img src="(\/img\/levanto\/[\w/.-]+\.(svg|jpe?g|png|webp))"[^>]*\sdata-i18n-attr="alt:(why_r(\d)_alt)"/g)];
-  assert.deepEqual(pictures.map(p => p[4]), ["1", "2", "3", "4", "5", "6", "7", "8"], "one picture per reason, in order");
+  assert.deepEqual(pictures.map(p => p[4]), ["4", "5", "6", "7", "8"], "one picture for each of the last five reasons, in order");
+  assert.deepEqual([...block.matchAll(/<li class="why-item (key|pic)">\s*<(span class="ico"|figure)/g)].map(m => m[1] + ":" + m[2].slice(0, 4)), [...Array(3).fill("key:span"), ...Array(5).fill("pic:figu")]);
   assert.equal(new Set(pictures.map(p => p[1])).size, pictures.length, "different pictures");
   for (const [, src, type, key] of pictures) {
     assert.ok(fs.existsSync("public" + src), src + " is missing");
@@ -1094,18 +1098,18 @@ test("the pictures of the reasons are there, stay light, load nothing from elsew
       // opened on its own, an SVG runs in the site's own origin: no scripts, and nothing loaded from other sites
       assert.ok(!/<script|<foreignObject|\son[a-z]+\s*=|(?:href|src)\s*=\s*["'](?:https?:|\/\/)|url\(\s*["']?(?:https?:|\/\/)|@import/i.test(svg), src + " draws everything itself");
     }
-    for (const l of ["en", "it", "de", "fr"]) assert.ok(T[l][key] && T[l][key].trim().length > 3, `${l}.${key}`);
+    for (const l of L.PAGE_LANGS) assert.ok(T[l][key] && T[l][key].trim().length > 3, `${l}.${key}`);
   }
   // the strip of pictures that stood below the map is gone, with its words
   assert.ok(!/id="pictures"|class="gallery"/.test(html));
-  for (const l of ["en", "it", "de", "fr"]) assert.ok(!Object.keys(T[l]).some(k => /^art\d*_|^why_(road|pines)_/.test(k)), l);
+  for (const l of L.PAGE_LANGS) assert.ok(!Object.keys(T[l]).some(k => /^art\d*_|^why_(road|pines)_/.test(k)), l);
 });
 
 test("why Levanto: eight reasons in order, and photographs whose words come from the dictionary", () => {
   const block = html.slice(html.indexOf('<section class="sec" id="why"'), html.indexOf('<div class="journey" id="coast">'));
   const list = block.slice(block.indexOf('<ol class="why-list"'), block.indexOf("</ol>"));
   assert.ok(block.length > 0 && list.length > 0, "the list of reasons is in the block, before the map");
-  // eight, in order, each a title and a text from the dictionary: the list's CSS counts four to a column (.why-list in levanto.css)
+  // eight, in order, each a title and a text from the dictionary
   assert.deepEqual([...list.matchAll(/data-i18n="([^"]+)"/g)].map(m => m[1]), [1, 2, 3, 4, 5, 6, 7, 8].flatMap(n => [`r${n}_t`, `r${n}_p`]));
   assert.equal((list.match(/<li\b/g) || []).length, 8, "nothing else in the list");
   // every photograph is a file of this site with a description from the dictionary, every caption comes from the dictionary
@@ -1169,7 +1173,7 @@ test("the map of the coast: light pictures in three sizes, the stops in the pict
   assert.match(block, /<a href="https:\/\/www\.openstreetmap\.org\/copyright" target="_blank" rel="noopener">© OpenStreetMap<\/a>/);
   assert.match(css.slice(css.indexOf("@media print{")), /\.jcredit a::after\{content:" \(openstreetmap\.org\/copyright\)"\}/, "on paper the address is printed");
   assert.ok(html.includes('<p data-i18n="f_map">'));
-  for (const l of L.LANGS) {
+  for (const l of L.PAGE_LANGS) {
     assert.match(T[l].f_map, /OpenStreetMap.*ODbL.*Copernicus.*EU-DEM.*ETOPO1.*National Oceanic and Atmospheric Administration.*SRTM.*U\.S\. Geological Survey/s, l);
     assert.match(T[l].j_relief, /Copernicus EU-DEM, NOAA, USGS/, l);
   }
@@ -1184,7 +1188,7 @@ test("the map of the coast: light pictures in three sizes, the stops in the pict
   const km = air.map(a => parseInt(T.en[a[2]], 10));
   assert.deepEqual(km, [...km].sort((a, b) => a - b));
   assert.ok(km.every(k => k % 5 === 0 && k > 50 && k < 400), "rounded to 5 km");
-  for (const l of L.LANGS) assert.ok(T[l].get_air_p.includes(String(km[0])) && T[l].get_air_p.includes(String(km[1])), l + ": the same distances as in the text");
+  for (const l of L.PAGE_LANGS) assert.ok(T[l].get_air_p.includes(String(km[0])) && T[l].get_air_p.includes(String(km[1])), l + ": the same distances as in the text");
 });
 
 test("cards: every feature an apartment can have is shown by a symbol of its own", () => {
@@ -1195,19 +1199,19 @@ test("cards: every feature an apartment can have is shown by a symbol of its own
   assert.equal(new Set(Object.values(map)).size, Object.keys(map).length, "no two features share a symbol");
 });
 
-test("the static copy for GitHub Pages: the page in four languages and the samples as a file, nothing that needs the server", () => {
+test("the static copy for GitHub Pages: the page in three languages and the samples as a file, nothing that needs the server", () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "levanto-pages-")), out = path.join(tmp, "site");
   const build = (...extra) => spawnSync(process.execPath, ["scripts/build-pages.js", "--base", "https://example.test/site/", ...extra], { encoding: "utf8" });
   try {
     const r = build("--out", out);
     assert.equal(r.status, 0, r.stderr);
     const read = rel => fs.readFileSync(path.join(out, rel), "utf8");
-    for (const l of L.LANGS) {
+    for (const l of L.PAGE_LANGS) {
       const page = read(`${l}/index.html`);
       assert.ok(page.startsWith(`<!doctype html>\n<html lang="${l}" data-static="/site/">`), l);
       assert.ok(page.includes(`<title>${T[l].title.replace(/&/g, "&amp;")}</title>`), l + ": written in its language");
       assert.ok(page.includes(`<link rel="canonical" href="https://example.test/site/${l}/">`), l);
-      for (const m of L.LANGS) assert.ok(page.includes(`<a href="/site/${m}/" data-lang="${m}"`), `${l}: link to ${m}`);
+      for (const m of L.PAGE_LANGS) assert.ok(page.includes(`<a href="/site/${m}/" data-lang="${m}"`), `${l}: link to ${m}`);
       for (const m of page.matchAll(/\s(?:href|src)="(\/[^"]*)"/g)) assert.ok(m[1].startsWith("/site/"), `${l}: ${m[1]} is outside the site`);
       assert.ok(!/fonts\.googleapis|fonts\.gstatic|\/api\/|\/host"|\/tenant-login"/.test(page), l + ": no fonts from elsewhere, no API, no host app");
       assert.ok(page.includes(`<meta http-equiv="Content-Security-Policy" content="default-src 'self';`), l + ": a policy instead of the server's header");
@@ -1232,7 +1236,7 @@ test("the static copy for GitHub Pages: the page in four languages and the sampl
       assert.ok(hosts.startsWith(`<!doctype html>\n<html lang="${l}" data-static="/site/">`), l);
       assert.ok(hosts.includes(`<title>${T[l].hp_title}</title>`) && hosts.includes(`<link rel="canonical" href="https://example.test/site/${l}/for-hosts/">`), l);
       assert.ok(hosts.includes('<link rel="alternate" hreflang="x-default" href="https://example.test/site/en/for-hosts/">'), l);
-      for (const m of L.LANGS) assert.ok(hosts.includes(`<a href="/site/${m}/for-hosts/" data-lang="${m}"`), `${l}: hosts page, link to ${m}`);
+      for (const m of L.PAGE_LANGS) assert.ok(hosts.includes(`<a href="/site/${m}/for-hosts/" data-lang="${m}"`), `${l}: hosts page, link to ${m}`);
       assert.ok(hosts.includes(`<a class="back" href="/site/${l}/" data-lang-link>`) && hosts.includes(`href="/site/${l}/#apartments"`), l + ": back to the start page");
       for (const m of hosts.matchAll(/\s(?:href|src)="(\/[^"]*)"/g)) assert.ok(m[1].startsWith("/site/"), `${l}: ${m[1]} is outside the site`);
       assert.ok(!/fonts\.googleapis|\/api\/|\/host"|\/tenant-login"|<script/.test(hosts), l + ": hosts page, nothing that needs a server");
@@ -1256,15 +1260,15 @@ test("the static copy for GitHub Pages: the page in four languages and the sampl
     const files = [];
     const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else files.push(path.relative(out, p).split(path.sep).join("/")); } };
     walk(out);
-    assert.deepEqual(files.filter(f => !/^(index\.html|(it|en|de|fr)\/(for-hosts\/|apartments\/\d+-[\w-]+\/)?index\.html|apartments\.json|app\.css|levanto\.css|levanto\.js|levanto-cards\.js|levanto-i18n\.js|fonts\/(manrope\.css|manrope-latin(-ext)?\.woff2|LICENSE\.txt)|img\/levanto\/[\w/.-]+\.(svg|png|jpe?g|webp)|legal\/privacy-guest\.html|\.nojekyll)$/.test(f)), []);
+    assert.deepEqual(files.filter(f => !/^(index\.html|(it|en|fr)\/(for-hosts\/|apartments\/\d+-[\w-]+\/)?index\.html|apartments\.json|app\.css|levanto\.css|levanto\.js|levanto-cards\.js|levanto-i18n\.js|fonts\/(manrope\.css|manrope-latin(-ext)?\.woff2|LICENSE\.txt)|img\/levanto\/[\w/.-]+\.(svg|png|jpe?g|webp)|legal\/privacy-guest\.html|\.nojekyll)$/.test(f)), []);
     assert.ok(!/fonts\.googleapis/.test(read("legal/privacy-guest.html")) && read("legal/privacy-guest.html").includes('href="../fonts/manrope.css"'), "the privacy notice brings its font along");
 
     // with the address of the app, the links to the host app lead there
     const withApp = build("--out", path.join(tmp, "with-app"), "--app", "https://app.example.test/");
     assert.equal(withApp.status, 0, withApp.stderr);
-    const de = fs.readFileSync(path.join(tmp, "with-app", "de", "index.html"), "utf8");
-    assert.ok(de.includes('href="https://app.example.test/host"') && de.includes('href="https://app.example.test/tenant-login"'));
-    assert.ok(fs.readFileSync(path.join(tmp, "with-app", "de", "for-hosts", "index.html"), "utf8").includes('<a class="btn big" href="https://app.example.test/host">'), "the page for hosts opens the app");
+    const fr = fs.readFileSync(path.join(tmp, "with-app", "fr", "index.html"), "utf8");
+    assert.ok(fr.includes('href="https://app.example.test/host"') && fr.includes('href="https://app.example.test/tenant-login"'));
+    assert.ok(fs.readFileSync(path.join(tmp, "with-app", "fr", "for-hosts", "index.html"), "utf8").includes('<a class="btn big" href="https://app.example.test/host">'), "the page for hosts opens the app");
     // a folder with other files in it is never emptied
     const refused = build("--out", "test");
     assert.notEqual(refused.status, 0);
@@ -1274,14 +1278,14 @@ test("the static copy for GitHub Pages: the page in four languages and the sampl
 
 test("the start page leaves with its apartments: the browser's own cards, the list as data, and nothing a host writes can break out", () => {
   const cards = readCards(), list = { town: "Levanto", sample_requests: false, apartments: [
-    { id: 7, name: "Casa Àgata & Ciò", photo: null, photos: [{ src: "/img/levanto/apts/mesco-1.webp", kind: "pool" }, { src: "/photos/two.jpg" }], sleeps: 4, bedrooms: 0, sqm: 45, price_from: 80, desc: { de: "Am Meer.\nMit $& und $1.", en: "By the sea." }, cin: "IT1", tax: { rate: 1.5, max_nights: 3, exempt_under_age: 14, seasons: [] }, booking_url: "https://www.vacation-bookings.com/d/5" },
+    { id: 7, name: "Casa Àgata & Ciò", photo: null, photos: [{ src: "/img/levanto/apts/mesco-1.webp", kind: "pool" }, { src: "/photos/two.jpg" }], sleeps: 4, bedrooms: 0, sqm: 45, price_from: 80, desc: { fr: "Au bord de la mer.\nAvec $& et $1.", en: "By the sea." }, cin: "IT1", tax: { rate: 1.5, max_nights: 3, exempt_under_age: 14, seasons: [] }, booking_url: "https://www.vacation-bookings.com/d/5" },
     { id: 8, name: '</script><script>alert(1)</script> "x" <!--', desc: { it: "<img src=x onerror=alert(1)>" }, cin: "<b>", tax: { rate: 0, seasons: [] }, booking_url: "javascript:alert(1)" },
   ] };
-  const raw = renderStartPage(html, T, "de", "https://example.test"), page = putApartments(raw, cards, T, "de", list);
+  const raw = renderStartPage(html, T, "fr", "https://example.test"), page = putApartments(raw, cards, T, "fr", list);
   // the cards stand where the placeholders were
   assert.equal((page.match(/<article class="apt-card" id="apt-\d+">/g) || []).length, 2);
-  assert.ok(!page.includes("skel") && page.includes('<div class="apts" id="apts" data-lang="de">'));
-  assert.ok(page.includes('<h3 id="apt-7-n">Casa Àgata &amp; Ciò</h3>') && page.includes('href="/apartments/7-casa-agata-cio?lang=de"'));
+  assert.ok(!page.includes("skel") && page.includes('<div class="apts" id="apts" data-lang="fr">'));
+  assert.ok(page.includes('<h3 id="apt-7-n">Casa Àgata &amp; Ciò</h3>') && page.includes('href="/apartments/7-casa-agata-cio?lang=fr"'));
   // only the first photo is fetched at once, and only when it comes near
   assert.match(page, /<img src="\/img\/levanto\/apts\/mesco-1\.webp" alt="" loading="lazy" width="1200" height="800"><img data-src="\/photos\/two\.jpg"/);
   // the data: exactly the list, in an element that is no script to a browser, and that its content cannot end
@@ -1293,17 +1297,17 @@ test("the start page leaves with its apartments: the browser's own cards, the li
   assert.equal((page.match(/<script\b/g) || []).length, (html.match(/<script\b/g) || []).length + 1);
   assert.ok(!/href="javascript:/.test(page));
   // at an apartment's own address: its details open in the page, and the head is about it
-  const [a, b] = list.apartments, one = putApartments(renderStartPage(html, T, "de", "https://example.test/", { apt: a, cards }), cards, T, "de", list, { apt: a });
+  const [a, b] = list.apartments, one = putApartments(renderStartPage(html, T, "fr", "https://example.test/", { apt: a, cards }), cards, T, "fr", list, { apt: a });
   assert.match(one, /<dialog class="req" id="req" open data-served aria-labelledby="reqName"/);
-  assert.ok(one.includes('<h2 id="reqName">Casa Àgata &amp; Ciò</h2>') && one.includes('<p class="desc">Am Meer.\nMit $&amp; und $1.</p>'));
-  const head = one.slice(0, one.indexOf("</head>")), title = "Casa Àgata &amp; Ciò · Unterkunft in Levanto · 6venti", desc = "4 Schlafplätze · Studio · 45 m². Am Meer. Mit $&amp; und $1.";
+  assert.ok(one.includes('<h2 id="reqName">Casa Àgata &amp; Ciò</h2>') && one.includes('<p class="desc">Au bord de la mer.\nAvec $&amp; et $1.</p>'));
+  const head = one.slice(0, one.indexOf("</head>")), title = "Casa Àgata &amp; Ciò · Hébergement à Levanto · 6venti", desc = "4 couchages · Studio · 45 m². Au bord de la mer. Avec $&amp; et $1.";
   for (const tag of [`<title>${title}</title>`, `<meta name="description" content="${desc}">`, `<meta property="og:title" content="${title}">`, `<meta property="og:description" content="${desc}">`,
-    '<link rel="canonical" href="https://example.test/apartments/7-casa-agata-cio?lang=de">', '<link rel="alternate" hreflang="fr" href="https://example.test/apartments/7-casa-agata-cio?lang=fr">', '<link rel="alternate" hreflang="x-default" href="https://example.test/apartments/7-casa-agata-cio">',
-    '<meta property="og:url" content="https://example.test/apartments/7-casa-agata-cio?lang=de">', '<meta property="og:image" content="https://example.test/img/levanto/share/mesco-1.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">']) assert.ok(head.includes(tag), tag);
+    '<link rel="canonical" href="https://example.test/apartments/7-casa-agata-cio?lang=fr">', '<link rel="alternate" hreflang="it" href="https://example.test/apartments/7-casa-agata-cio?lang=it">', '<link rel="alternate" hreflang="x-default" href="https://example.test/apartments/7-casa-agata-cio">',
+    '<meta property="og:url" content="https://example.test/apartments/7-casa-agata-cio?lang=fr">', '<meta property="og:image" content="https://example.test/img/levanto/share/mesco-1.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">']) assert.ok(head.includes(tag), tag);
   // a description in another language stays out of the head, a name cannot break out of it, and without a photo the site's picture stands in
-  const evil = renderStartPage(html, T, "de", "https://example.test", { apt: b, cards }), ehead = evil.slice(0, evil.indexOf("</head>"));
+  const evil = renderStartPage(html, T, "fr", "https://example.test", { apt: b, cards }), ehead = evil.slice(0, evil.indexOf("</head>"));
   assert.ok(!/<script>|onerror/.test(ehead) && ehead.includes("https://example.test/img/levanto/share.jpg"));
-  assert.ok(ehead.includes('href="https://example.test/apartments/8-script-script-alert-1-script-x?lang=de"'));
+  assert.ok(ehead.includes('href="https://example.test/apartments/8-script-script-alert-1-script-x?lang=fr"'));
   // a long text is cut at a word
   const long = cards({ texts: T, lang: () => "en", sampleRequests: () => false, href: () => "" }).headOf({ id: 1, name: "X", desc: { en: "word ".repeat(100) } }).desc;
   assert.ok(long.length <= 201 && /word…$/.test(long));
@@ -1311,17 +1315,17 @@ test("the start page leaves with its apartments: the browser's own cards, the li
   assert.ok(faces.isWellFormed() && faces.endsWith("😀…"), "never in the middle of a character");
   // the language links stay with the apartment; on the start page they stay with the start page
   const langs = p => [...p.matchAll(/<a href="([^"]*)" data-lang="\w\w"/g)].map(m => m[1]);
-  assert.deepEqual(langs(one), ["it", "en", "de", "fr"].map(l => "/apartments/7-casa-agata-cio?lang=" + l)); assert.deepEqual(langs(page), ["it", "en", "de", "fr"].map(l => "/?lang=" + l));
+  assert.deepEqual(langs(one), L.PAGE_LANGS.map(l => "/apartments/7-casa-agata-cio?lang=" + l)); assert.deepEqual(langs(page), L.PAGE_LANGS.map(l => "/?lang=" + l));
   // neither figures nor a text in this language: the site's own description, not an empty one
-  assert.ok(ehead.includes(`<meta name="description" content="${T.de.meta_desc}">`) && ehead.includes(`<meta property="og:description" content="${T.de.meta_desc}">`));
+  assert.ok(ehead.includes(`<meta name="description" content="${T.fr.meta_desc}">`) && ehead.includes(`<meta property="og:description" content="${T.fr.meta_desc}">`));
   // no apartments: the page says so, with and without the script
-  const none = putApartments(raw, cards, T, "de", { ...list, apartments: [] }); assert.ok(none.includes('"apartments":[]') && !none.includes('class="apt-card" id=') && none.includes(`<b>${T.de.apts_empty_t}</b>`));
+  const none = putApartments(raw, cards, T, "fr", { ...list, apartments: [] }); assert.ok(none.includes('"apartments":[]') && !none.includes('class="apt-card" id=') && none.includes(`<b>${T.fr.apts_empty_t.replace(/'/g, "&#39;")}</b>`));
   // an apartment that cannot be written is left out; the others, the data and the page still go out
   const bad = { id: 9, get name() { throw new Error("no name"); } }, noted = [], error = console.error; console.error = (...x) => noted.push(x.join(" "));
   try {
-    const rest = putApartments(raw, cards, T, "de", { ...list, apartments: [a, bad, b] }, { data: list, apt: bad });
+    const rest = putApartments(raw, cards, T, "fr", { ...list, apartments: [a, bad, b] }, { data: list, apt: bad });
     assert.deepEqual([...rest.matchAll(/<article class="apt-card" id="apt-(\d+)">/g)].map(m => +m[1]), [7, 8]); assert.ok(rest.includes('id="aptsData"') && !rest.includes("data-served"));
-    const plain = sitePage("start", "de", "https://example.test", { list, apt: bad }); assert.ok(plain.includes(`<title>${T.de.title}</title>`) && plain.includes('id="apt-7"'));
+    const plain = sitePage("start", "fr", "https://example.test", { list, apt: bad }); assert.ok(plain.includes(`<title>${T.fr.title}</title>`) && plain.includes('id="apt-7"'));
   } finally { console.error = error; }
   assert.ok(noted.length >= 3 && noted.every(n => n.includes(" 9 ")), "each noted in the log");
   // the last part of an address: the number counts
@@ -1340,7 +1344,13 @@ test("the order of the page and of the cards: apartments first, the villas large
   assert.equal(shown([]), "");
   // every endless movement of the style sheet is switched off again under reduced motion, and the script asks before it moves anything
   const css = fs.readFileSync("public/levanto.css", "utf8"), script = fs.readFileSync("public/levanto.js", "utf8"), calm = css.slice(css.lastIndexOf("@media (prefers-reduced-motion:reduce)"), css.indexOf("@media print", css.lastIndexOf("@media (prefers-reduced-motion:reduce)")));
-  for (const s of [".hero-art::before", ".hero-art::after", ".hero + .sec::before", "dialog.req[open]::backdrop", ".top .brand svg{transition:none}"]) assert.ok(calm.includes(s), s);
+  for (const s of [".hero-art::before", ".hero-art::after", "dialog.req[open]::backdrop", ".top .brand svg{transition:none}"]) assert.ok(calm.includes(s), s);
+  // the photographs that move with the page do so only where movement is welcome
+  // the wave: a strip two pages wide that moves by one of its two waves, so that it starts over unseen; the photographs: a frame
+  // with overflow:hidden would be the scroller that view() follows, and they would stand still
+  assert.match(css, /\.hero-art::before,\.hero-art::after\{[^}]*width:200%/); assert.equal((css.match(/0 0\/50% 100% repeat-x/g) || []).length, 4); assert.ok(css.includes("@keyframes alongH{to{transform:translateX(-50%)}}"));
+  for (const frame of ["why-fig", "book-art"]) assert.match(css, new RegExp(`\\.${frame}\\{[^}]*overflow:hidden;overflow:clip[;}]`), frame);
+  assert.equal((css.match(/animation-timeline/g) || []).length, 2); assert.match(css, /@media \(prefers-reduced-motion:no-preference\)\{\s*@supports \(animation-timeline:view\(\)\)\{[^}]*animation-timeline:view\(\)\}\s*\}\s*\}/);
   assert.match(script, /if \(!step \|\| calm\.matches\) return;/); assert.match(script, /!dlg\.animate \|\| calm\.matches/);
 });
 
@@ -1389,7 +1399,7 @@ test("the font comes from this server: no page asks Google, and the file has eve
   const pages = []; const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/\.(html|css|js|svg)$/.test(p)) pages.push(p); } };
   walk("public");
   for (const p of pages) assert.ok(!/fonts\.(googleapis|gstatic)\.com/.test(fs.readFileSync(p, "utf8")), p);
-  for (const p of ["index", "guest", "tenant", "tenant-login", "reset"]) assert.ok(fs.readFileSync(`public/${p}.html`, "utf8").includes('<link rel="stylesheet" href="/fonts/manrope.css">'), p);
+  for (const p of ["levanto", "levanto-hosts", "index", "guest", "tenant", "tenant-login", "reset"]) assert.ok(fs.readFileSync(`public/${p}.html`, "utf8").includes('<link rel="stylesheet" href="/fonts/manrope.css">'), p);
   for (const p of ["privacy-guest", "privacy-tenant"]) assert.ok(fs.readFileSync(`public/legal/${p}.html`, "utf8").includes('<link rel="stylesheet" href="../fonts/manrope.css">'), p);
   const css = fs.readFileSync("public/fonts/manrope.css", "utf8"), files = [...css.matchAll(/url\("([^"]+)"\) format\("woff2"\)/g)].map(m => m[1]);
   assert.deepEqual(files, ["manrope-latin-ext.woff2", "manrope-latin.woff2"]); assert.equal((css.match(/font-weight:400 700/g) || []).length, 2);
@@ -1398,11 +1408,11 @@ test("the font comes from this server: no page asks Google, and the file has eve
 });
 
 test("pictures for a phone: smaller copies, named beside the large ones", () => {
-  assert.match(html, /<picture><source media="\(max-width: 640px\)" srcset="(\/img\/levanto\/small\/hero-900\.webp)"><img src="\/img\/levanto\/hero\.webp"[^>]*fetchpriority="high"><\/picture>/);
+  assert.match(html, /<picture><source media="\(max-width: 640px\)" srcset="(\/img\/levanto\/small\/hero-720\.webp)"><img src="\/img\/levanto\/hero\.webp"[^>]*fetchpriority="high"><\/picture>/);
   const size = f => fs.statSync("public" + f).size;
-  assert.ok(size("/img/levanto/small/hero-900.webp") < 120 * 1024, "the first picture on a phone stays under 120 KB");
+  assert.ok(size("/img/levanto/small/hero-720.webp") < 120 * 1024, "the first picture on a phone stays under 120 KB");
   const pairs = [...html.matchAll(/<img src="([^"]+)" srcset="(\/img\/levanto\/small\/[^ ]+) (\d+)w, ([^ ]+) (\d+)w" sizes="[^"]+" width="(\d+)"/g)];
-  assert.equal(pairs.length, 3);
+  assert.equal(pairs.length, 6);
   for (const [, src, small, w, large, W, width] of pairs) { assert.equal(large, src); assert.equal(W, width); assert.ok(+w < +W && size(small) < size(src) * 0.6, small); }
 });
 
@@ -1431,12 +1441,13 @@ test("the server sends the start page in the right language with strict headers,
     await new Promise(resolve => setTimeout(resolve, 100));
   }
   const get = (path, headers = {}) => fetch(origin + path, { headers, redirect: "manual" });
-  const german = { "Accept-Language": "de-DE,de;q=0.9,en;q=0.8" };
+  const italian = { "Accept-Language": "it-IT,it;q=0.9,en;q=0.8" };
 
   // the language: the address, then the earlier choice (cookie), then the browser, then English
   for (const [path, headers, lang] of [
-    ["/", german, "de"], ["/?lang=fr", german, "fr"], ["/?lang=xx", german, "de"], ["/", {}, "en"],
-    ["/", { ...german, Cookie: "sg=abc; sg_lang=it" }, "it"], ["/", { ...german, Cookie: "sg_lang=zz" }, "de"], ["/?lang=en", { ...german, Cookie: "sg_lang=it" }, "en"],
+    ["/", italian, "it"], ["/?lang=fr", italian, "fr"], ["/?lang=xx", italian, "it"], ["/", {}, "en"],
+    ["/", { ...italian, Cookie: "sg=abc; sg_lang=fr" }, "fr"], ["/", { ...italian, Cookie: "sg_lang=zz" }, "it"], ["/?lang=en", { ...italian, Cookie: "sg_lang=fr" }, "en"],
+    ["/?lang=de", { "Accept-Language": "de-DE,de;q=0.9,fr;q=0.8", Cookie: "sg_lang=de" }, "fr"], ["/?lang=de", {}, "en"], // (a language the pages no longer have)
   ]) {
     const r = await get(path, headers), page = await r.text(), what = `${path} ${JSON.stringify(headers)}`;
     assert.equal(r.status, 200, what); assert.match(r.headers.get("content-type"), /^text\/html/);
@@ -1446,7 +1457,7 @@ test("the server sends the start page in the right language with strict headers,
     assert.ok(page.includes(`<link rel="canonical" href="http://localhost:${port}/?lang=${lang}">`), what);
     assert.ok(page.includes(`<meta property="og:image" content="http://localhost:${port}/img/levanto/share.jpg">`), what);
   }
-  const r = await get("/", german);
+  const r = await get("/", italian);
   assert.match(r.headers.get("vary"), /Accept-Language/); assert.match(r.headers.get("vary"), /Cookie/);
   assert.equal(r.headers.get("cache-control"), "no-cache");
   const csp = r.headers.get("content-security-policy");
@@ -1456,7 +1467,7 @@ test("the server sends the start page in the right language with strict headers,
   assert.equal(r.headers.get("x-powered-by"), null);
 
   // the page for hosts: the same rules for the language and the same headers
-  for (const [path, headers, lang] of [["/for-hosts", german, "de"], ["/for-hosts?lang=it", german, "it"], ["/for-hosts", { Cookie: "sg_lang=fr" }, "fr"], ["/for-hosts", {}, "en"]]) {
+  for (const [path, headers, lang] of [["/for-hosts", italian, "it"], ["/for-hosts?lang=fr", italian, "fr"], ["/for-hosts", { Cookie: "sg_lang=fr" }, "fr"], ["/for-hosts", {}, "en"]]) {
     const h = await get(path, headers), page = await h.text(), what = `${path} ${JSON.stringify(headers)}`;
     assert.equal(h.status, 200, what); assert.equal(h.headers.get("content-language"), lang, what);
     assert.ok(page.includes(`<title>${T[lang].hp_title}</title>`) && page.includes(`<link rel="canonical" href="http://localhost:${port}/for-hosts?lang=${lang}">`), what);
@@ -1464,7 +1475,7 @@ test("the server sends the start page in the right language with strict headers,
   }
 
   // one address for each page; the host app has moved to /host
-  for (const [from, to] of [["/levanto", "/"], ["/levanto.html", "/"], ["/levanto?lang=de", "/?lang=de"], ["/levanto-hosts", "/for-hosts"], ["/levanto-hosts.html?lang=fr", "/for-hosts?lang=fr"]]) {
+  for (const [from, to] of [["/levanto", "/"], ["/levanto.html", "/"], ["/levanto?lang=it", "/?lang=it"], ["/levanto-hosts", "/for-hosts"], ["/levanto-hosts.html?lang=fr", "/for-hosts?lang=fr"]]) {
     const moved = await get(from); assert.equal(moved.status, 302, from); assert.equal(moved.headers.get("location"), to, from);
   }
   const host = await get("/host"); assert.equal(host.status, 200); assert.ok((await host.text()).includes("/owner.js"));
@@ -1479,23 +1490,23 @@ test("the server sends the start page in the right language with strict headers,
   assert.deepEqual(list.apartments.filter(a => !a.booking_url).map(a => [a.name, a.contact_url]), [["Bonassola", L.HOSTS_CONTACT]]);
   for (const ph of list.apartments[0].photos) { const f = await get(ph.src); assert.equal(f.status, 200, ph.src); assert.match(f.headers.get("content-type"), /image\/webp/, ph.src); }
   // the start page brings them along, each with an address of its own that carries its name and picture
-  const front = await (await get("/?lang=de")).text(), inPage = JSON.parse(/<script type="application\/json" id="aptsData">([\s\S]*?)<\/script>/.exec(front)[1]);
+  const front = await (await get("/?lang=it")).text(), inPage = JSON.parse(/<script type="application\/json" id="aptsData">([\s\S]*?)<\/script>/.exec(front)[1]);
   assert.deepEqual(inPage, list, "the same list as from the API");
-  const links = [...front.matchAll(/<a class="btn" href="(\/apartments\/(\d+)-[\w-]+\?lang=de)" data-open="(\d+)"/g)];
+  const links = [...front.matchAll(/<a class="btn" href="(\/apartments\/(\d+)-[\w-]+\?lang=it)" data-open="(\d+)"/g)];
   // the villas with a pool first, the flat let by the month last
-  assert.deepEqual(links.map(m => +m[2]), Array.from(cardsIn("de").arrange(list.apartments).order, a => a.id));
+  assert.deepEqual(links.map(m => +m[2]), Array.from(cardsIn("it").arrange(list.apartments).order, a => a.id));
   assert.deepEqual([...front.matchAll(/<article class="apt-card (lead|wide)" id="apt-(\d+)"/g)].map(m => [m[1], list.apartments.find(a => a.id === +m[2]).name]), [["lead", "Villa Mesco"], ["lead", "Villa Nespolo"], ["wide", "Bonassola"]]);
   for (const [, to, id] of links) {
     const one = await get(to), page = await one.text(), a = list.apartments.find(x => x.id === +id);
     assert.equal(one.status, 200, to); assert.equal(one.headers.get("content-security-policy"), csp, to); assert.equal(one.headers.get("cache-control"), "no-cache", to);
-    assert.ok(page.includes(`<title>${T.de.apt_title.replace("{name}", a.name).replace("{town}", a.town || "Levanto")}</title>`), to);
+    assert.ok(page.includes(`<title>${T.it.apt_title.replace("{name}", a.name).replace("{town}", a.town || "Levanto")}</title>`), to);
     assert.ok(page.includes(`<link rel="canonical" href="http://localhost:${port}${to}">`), to);
     const picture = /<meta property="og:image" content="http:\/\/localhost:\d+(\/img\/levanto\/share\/[\w-]+\.jpg)">/.exec(page), file = await get(picture[1]);
     assert.equal(file.status, 200, picture[1]); assert.match(file.headers.get("content-type"), /image\/jpeg/);
   }
   assert.equal((await get(`/apartments/${list.apartments[0].id}`)).status, 200, "only the number counts");
-  const gone = await get("/apartments/99999-gone?lang=de"), gonePage = await gone.text();
-  assert.equal(gone.status, 404); assert.ok(gonePage.includes(`<title>${T.de.title}</title>`) && !gonePage.includes("data-served"), "an apartment that is gone: the start page, which says so");
+  const gone = await get("/apartments/99999-gone?lang=it"), gonePage = await gone.text();
+  assert.equal(gone.status, 404); assert.ok(gonePage.includes(`<title>${T.it.title}</title>`) && !gonePage.includes("data-served"), "an apartment that is gone: the start page, which says so");
   for (const bad of ["/apartments/villa", "/apartments/0-x", "/apartments/12abc"]) assert.equal((await get(bad)).status, 404, bad);
   assert.equal((await get("/apartments?lang=fr")).headers.get("location"), "/?lang=fr#apartments");
   // an address the page's script would not read the number from leads to the plain one

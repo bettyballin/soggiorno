@@ -4,7 +4,7 @@
  *
  *   node scripts/build-pages.js --base https://<user>.github.io/<repo>/ [--out _site] [--app https://<where the app runs>]
  *
- * What goes in: the start page for guests in its four languages, one folder each (it/, en/, de/, fr/), the page for
+ * What goes in: the start page for guests in its three languages, one folder each (it/, en/, fr/), the page for
  * hosts below each (it/for-hosts/, ...) and one page per sample apartment (it/apartments/9-name/, ...), written the way
  * the server writes them (src/startPage.js); the site's own address as an English page that sends visitors on to their
  * language; the sample apartments as apartments.json instead of the API; the stylesheets, scripts, pictures and the
@@ -15,8 +15,7 @@
  * the guests. There is no server behind the copy, so nothing is stored or sent: an apartment without a booking page
  * shows "Preview" instead of the request form. The host app is linked only when --app (or APP_URL) names the
  * address where the app runs; without it those links are left out.
- * Like the page itself, the copy loads nothing from other sites: the start page uses the fonts on the visitor's device,
- * the privacy notice the one in fonts/.
+ * Like the page itself, the copy loads nothing from other sites: its font is in fonts/.
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -62,7 +61,7 @@ if (ROOT === OUT || ROOT.startsWith(OUT + path.sep) || (fs.existsSync(OUT) && fs
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "soggiorno-pages-"));
 Object.assign(process.env, { DB_PATH: path.join(tmp, "pages.db"), SMTP_URL: "", LISTING_HOSTS: "", BASE_URL: BASE.replace(/\/$/, "") });
 
-const { LANGS, TOWN, publicApartment } = await import("../src/listing.js");
+const { PAGE_LANGS, TOWN, publicApartment } = await import("../src/listing.js");
 const { seedIfEmpty } = await import("../src/seed.js");
 const { listedApartments } = await import("../src/routes/public.js");
 const { db } = await import("../src/db.js");
@@ -86,8 +85,8 @@ function staticPage(html, lang, isRoot) {
     .replace(/<html lang="([a-z]{2})"/, m => `${m} data-static="${SITE}"${isRoot ? " data-static-root" : ""}`)
     // the host app: where it runs, or left out (links do not nest, so each ends at the next </a>)
     .replace(/<a\b[^>]*\shref="\/(host|tenant-login)"[^>]*>[\s\S]*?<\/a>/g, (tag, to) => (APP ? tag.replace(`href="/${to}"`, `href="${APP}/${to}"`) : ""));
-  // every other address on this site: the pages to the folder of their language (/?lang=de#apartments becomes
-  // de/#apartments, /for-hosts?lang=de becomes de/for-hosts/, /apartments/9-name?lang=de becomes de/apartments/9-name/),
+  // every other address on this site: the pages to the folder of their language (/?lang=fr#apartments becomes
+  // fr/#apartments, /for-hosts?lang=fr becomes fr/for-hosts/, /apartments/9-name?lang=fr becomes fr/apartments/9-name/),
   // the rest below the site's own path (data-src: the photos of a gallery that are fetched later)
   s = s.replace(/(\s(?:href|src|data-src))="(\/(?!\/)[^"]*)"/g, (_, attr, p) => {
     const page = /^\/(for-hosts|apartments\/[\w-]+)?(?:\?lang=([a-z]{2}))?(#[^"]*)?$/.exec(p);
@@ -121,7 +120,7 @@ const startIn = (lang, apt, isRoot) => {
 const pageOptions = { address: l => `${BASE}${l}/`, home: BASE };
 // the page for hosts has no address without a language: search engines are given the English one as the default
 const hostsOptions = { page: "hosts", address: l => `${BASE}${l}/for-hosts/`, home: `${BASE}en/for-hosts/` };
-for (const lang of LANGS) {
+for (const lang of PAGE_LANGS) {
   write(`${lang}/index.html`, startIn(lang, null, false));
   for (const apt of shown) write(`${lang}/apartments/${cards.slug(apt)}/index.html`, startIn(lang, apt, false));
   write(`${lang}/for-hosts/index.html`, staticPage(renderStartPage(hostsTemplate, texts, lang, BASE, hostsOptions), lang, false));
@@ -133,7 +132,7 @@ write(".nojekyll", ""); // serve the files as they are
 
 // every file the pages and the list point to is in the copy
 const missing = new Set();
-for (const page of ["index.html", ...LANGS.flatMap(l => [`${l}/index.html`, `${l}/for-hosts/index.html`, ...shown.map(a => `${l}/apartments/${cards.slug(a)}/index.html`)])]) {
+for (const page of ["index.html", ...PAGE_LANGS.flatMap(l => [`${l}/index.html`, `${l}/for-hosts/index.html`, ...shown.map(a => `${l}/apartments/${cards.slug(a)}/index.html`)])]) {
   const html = fs.readFileSync(path.join(OUT, page), "utf8");
   const used = [...html.matchAll(/\s(?:href|src|data-src)="([^"#?]*)(?:[?#][^"]*)?"/g)].map(m => m[1])
     .concat([...html.matchAll(/\ssrcset="([^"]*)"/g)].flatMap(m => m[1].split(",").map(c => c.trim().split(/\s+/)[0])));

@@ -6,7 +6,7 @@
    requests to a sample apartment are passed on, href(a) is the address of an apartment. */
 (function (root) {
   "use strict";
-  const LOCALE = { it: "it-IT", en: "en-GB", de: "de-DE", fr: "fr-FR" };
+  const LOCALE = { it: "it-IT", en: "en-GB", fr: "fr-FR" };
   /** The last part of an apartment's address: its number, which is what counts, and its name for the reader. */
   const slug = a => [a.id, String(a.name || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60).replace(/-+$/, "")].filter(Boolean).join("-");
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -23,7 +23,7 @@
   const money = (n, digits) => new Intl.NumberFormat(LOCALE[lang()], { style: "currency", currency: "EUR", minimumFractionDigits: digits ?? (Number.isInteger(n) ? 0 : 2), maximumFractionDigits: digits ?? (Number.isInteger(n) ? 0 : 2) }).format(n);
 
   /* ---------- one apartment in words, figures and symbols ---------- */
-  /** The description in the page's language, else in the first language the host wrote; `lang` names that other language. */
+  /** The description in the page's language, else in the first language the host wrote (German too, which the pages do not have); `lang` names that other language. */
   const descOf = a => {
     const d = a.desc || {};
     for (const l of [lang(), "en", "it", "de", "fr"]) if (d[l]) return { text: d[l], lang: l === lang() ? "" : l };

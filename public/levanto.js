@@ -13,13 +13,13 @@
 (() => {
   "use strict";
   const T = window.LEVANTO_I18N || { en: {} };
-  const LANGS = ["it", "en", "de", "fr"];
+  const LANGS = ["it", "en", "fr"]; // as PAGE_LANGS on the server (src/listing.js)
   const MAX_NIGHTS = 90, MAX_AHEAD_DAYS = 730; // the server applies the same limits (src/listing.js)
   /** The longest stay a request can cover: a place with a shortest stay (let by the month) takes requests for a year. */
   const mostNights = a => (a && a.min_nights >= 30 ? 365 : MAX_NIGHTS);
   const EMAIL = /^[^\s@<>"',;:\\()[\]]+@[^\s@<>"',;:\\()[\]]+\.[a-z]{2,}$/i;
   const SITE = document.documentElement.dataset.static ?? null; // the static copy's own path, e.g. "/soggiorno/"; null on the server
-  const BOOK_LOCALE = { it: "it_IT", en: "en_GB", de: "de_DE", fr: "fr_FR" }; // the booking page wants the full name, or it picks a language itself
+  const BOOK_LOCALE = { it: "it_IT", en: "en_GB", fr: "fr_FR" }; // the booking page wants the full name, or it picks a language itself
   const calm = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : { matches: false };
   const $ = id => document.getElementById(id);
 
@@ -347,7 +347,7 @@
     const all = a && canAsk(a) ? takenOf(a).filter(([, u]) => u > start) : [];
     $("rqTaken").hidden = !all.length;
     $("rqTakenList").innerHTML = all.slice(0, TAKEN_SHOWN).map(([f, u]) => `<li>${esc(rangeText(f, u))}</li>`).join("")
-      + (all.length > TAKEN_SHOWN ? `<li class="more">${esc(tn("rq_taken_more", all.length - TAKEN_SHOWN))}</li>` : "");
+      + (all.length > TAKEN_SHOWN ? `<li class="rest">${esc(tn("rq_taken_more", all.length - TAKEN_SHOWN))}</li>` : "");
   }
   /** Chosen dates that overlap a taken period are said at once, under the date fields, without moving the focus. */
   function checkTaken() {
@@ -633,7 +633,7 @@
     if (dlg.hasAttribute("data-served")) { dlg.removeAttribute("data-served"); dlg.removeAttribute("open"); } // it came open with the page: now as a real dialog
     if (!dlg.open) { if (dlg.showModal) dlg.showModal(); else dlg.setAttribute("open", ""); dlg.focus(); }
     document.documentElement.style.overflow = "hidden";
-    $("reqApt").scrollTop = 0; dlg.scrollTop = 0; dlg.querySelector(".req-side").scrollTop = 0;
+    dlg.scrollTop = 0; dlg.querySelector(".req-grid").scrollTop = 0;
     const strip = $("reqApt").querySelector(".shots");
     if (strip) { if (at) { showShot(strip, at, true); shotMoved(strip); } else warm(strip, 0); }
     if (from) grow(dlg, from);

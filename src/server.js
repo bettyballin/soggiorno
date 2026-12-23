@@ -47,7 +47,7 @@ app.get("/api/health", (_, res) => res.json({ ok: true, mocks, version: "0.4.1" 
 
 // pages: the town start page for guests (Levanto) is served at /, its page for hosts at /for-hosts, the host app at /host
 const pub = path.resolve("public");
-// one address for each page: the names of the files lead there (the query, e.g. ?lang=de, is kept)
+// one address for each page: the names of the files lead there (the query, e.g. ?lang=fr, is kept)
 app.get(["/levanto", "/levanto.html"], (req, res) => res.redirect(302, "/" + req.url.slice(req.path.length)));
 app.get(["/levanto-hosts", "/levanto-hosts.html"], (req, res) => res.redirect(302, "/for-hosts" + req.url.slice(req.path.length)));
 // a font file never changes under its name: a browser that has it need not ask again (the style sheet beside it may change)
@@ -61,9 +61,8 @@ app.get("/tenant-login", (_, res) => res.sendFile(path.join(pub, "tenant-login.h
 app.get("/reset/:token", (_, res) => res.sendFile(path.join(pub, "reset.html")));
 // The start page and the page for hosts leave the server with the texts of the visitor's language already in them
 // (src/startPage.js): the language named in the address, else the one chosen earlier on this site (cookie sg_lang,
-// set by the start page's script), else the browser's. The pages need no inline script or style, and they use the
-// fonts already on the visitor's device, so they get a strict content-security policy that allows nothing from other
-// sites. (Booking opens the hosts' booking page in a new tab: a link, which the policy does not restrict.)
+// set by the start page's script), else the browser's. The pages need no inline script or style, and their font
+// comes from this server, so they get a strict content-security policy that allows nothing from other sites. (Booking opens the hosts' booking page in a new tab: a link, which the policy does not restrict.)
 const START_CSP = "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 const savedLang = req => /(?:^|;\s*)sg_lang=([a-z]{2})(?:;|$)/.exec(req.headers.cookie || "")?.[1];
 const sendPage = page => (req, res) => {

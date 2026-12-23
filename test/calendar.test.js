@@ -652,10 +652,10 @@ test("a booking request for dates that are taken is refused, and the page can as
   }
 });
 
-test("the page says in all four languages that dates are taken, and shows them in the request form", () => {
+test("the page says in all three languages that dates are taken, and shows them in the request form", () => {
   const box = {}; vm.runInNewContext(fs.readFileSync("public/levanto-i18n.js", "utf8"), box);
   const T = box.LEVANTO_I18N;
-  assert.deepEqual(Object.keys(T).sort(), ["de", "en", "fr", "it"]);
+  assert.deepEqual(Object.keys(T).sort(), ["en", "fr", "it"]);
   for (const lang of Object.keys(T)) {
     for (const key of ["e_taken", "rq_taken", "rq_taken_note", "rq_taken_more_one", "rq_taken_more_other"]) assert.ok(typeof T[lang][key] === "string" && T[lang][key].trim().length > 3, `${lang}.${key}`);
     assert.notEqual(T[lang].e_taken, T[lang].e_generic); assert.notEqual(T[lang].e_taken, T[lang].e_dates);

@@ -27,7 +27,9 @@ export const TOWN_TAX = { rate: 1.5, exempt_under_age: 14, max_nights: 3, season
  * takes them for offers; the hosts' own apartments (levantoDemo.js) are booked on the hosts' booking pages.
  */
 export const SAMPLE_OWNER = "demo@soggiorno.test";
+/** The languages a host can write a description in, and a guest's request can name. The pages themselves come in PAGE_LANGS (public/levanto-i18n.js). */
 export const LANGS = ["it", "en", "de", "fr"];
+export const PAGE_LANGS = ["it", "en", "fr"];
 export const AREAS = ["seafront", "old_town", "centre", "hillside", "valley"];
 export const FEATURES = ["sea_view", "pool", "balcony", "terrace", "garden", "wifi", "ac", "washer", "dishwasher", "parking", "lift", "bike_storage", "board_storage", "family", "pets"];
 /**
