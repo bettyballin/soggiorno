@@ -33,14 +33,20 @@ export const perVisitor = (() => {
 })();
 const tooMany = (res, seconds, error) => { res.setHeader("Retry-After", String(Math.max(1, Math.ceil(seconds)))); return res.status(429).json({ error }); };
 
+/** The apartments as the page gets them, in the page itself (server.js) and from the address below. */
+export function publicList() {
+  const apartments = [];
+  // one row that cannot be shown must never hide the others
+  for (const a of listedApartments()) { try { apartments.push(publicApartment(a)); } catch (e) { console.error("listing", a.id, e.message); } }
+  // sample_requests: whether a request to an apartment marked `sample` is passed on at all (see cfg.demoRequests)
+  return { town: TOWN, sample_requests: cfg.demoRequests, apartments };
+}
+
 r.get("/apartments", (_req, res) => {
   try {
-    const apartments = [];
-    // one row that cannot be shown must never hide the others
-    for (const a of listedApartments()) { try { apartments.push(publicApartment(a)); } catch (e) { console.error("listing", a.id, e.message); } }
+    const list = publicList();
     res.setHeader("Cache-Control", "public, max-age=60");
-    // sample_requests: whether a request to an apartment marked `sample` is passed on at all (see cfg.demoRequests)
-    res.json({ town: TOWN, sample_requests: cfg.demoRequests, apartments });
+    res.json(list);
   } catch (e) { console.error("public apartments:", e); res.status(500).json({ error: "server" }); }
 });
 

@@ -14,11 +14,11 @@ import guest from "./routes/guest.js";
 import tenant from "./routes/tenant.js";
 import pay from "./routes/pay.js";
 import demoPortal from "./routes/demoPortal.js";
-import site from "./routes/public.js";
+import site, { publicList } from "./routes/public.js";
 import calendar from "./routes/calendar.js";
 import { seedIfEmpty } from "./seed.js";
 import { rateLimit } from "./ratelimit.js";
-import { sitePage, pageLang } from "./startPage.js";
+import { sitePage, pageLang, aptNumber } from "./startPage.js";
 
 const app = express();
 app.set("trust proxy", 1);
@@ -50,6 +50,8 @@ const pub = path.resolve("public");
 // one address for each page: the names of the files lead there (the query, e.g. ?lang=de, is kept)
 app.get(["/levanto", "/levanto.html"], (req, res) => res.redirect(302, "/" + req.url.slice(req.path.length)));
 app.get(["/levanto-hosts", "/levanto-hosts.html"], (req, res) => res.redirect(302, "/for-hosts" + req.url.slice(req.path.length)));
+// a font file never changes under its name: a browser that has it need not ask again (the style sheet beside it may change)
+app.use("/fonts", express.static(path.join(pub, "fonts"), { maxAge: "30d", setHeaders: (res, file) => { if (!file.endsWith(".woff2")) res.setHeader("Cache-Control", "no-cache"); } }));
 app.use(express.static(pub, { extensions: ["html"], index: false }));
 // apartment photos uploaded by hosts: random file names, shown on the guest and tenant pages
 app.get("/photos/:name", (req, res) => { const p = path.join(cfg.uploadDir, "photos", path.basename(req.params.name)); if (!fs.existsSync(p)) return res.status(404).end(); res.setHeader("Cache-Control", "public, max-age=86400"); res.sendFile(path.resolve(p)); });
@@ -66,10 +68,28 @@ const START_CSP = "default-src 'self'; script-src 'self'; style-src 'self'; font
 const savedLang = req => /(?:^|;\s*)sg_lang=([a-z]{2})(?:;|$)/.exec(req.headers.cookie || "")?.[1];
 const sendPage = page => (req, res) => {
   const lang = pageLang(req.query.lang, req.headers["accept-language"], savedLang(req));
+  // the start page leaves with its apartments; if they cannot be read it leaves without, and its script asks again and says what is wrong
+  let list = null;
+  if (page === "start") try { list = publicList(); } catch (e) { console.error("start page, apartments:", e); }
+  const id = aptNumber(req.params.apt), apt = (id && list && list.apartments.find(a => a.id === id)) || null;
+  // an apartment that is no longer shown: the page says so, and search engines drop the address; while the list cannot
+  // be read they are told to come back, not that this address is the start page
+  if (id && !apt) res.status(list ? 404 : 503);
   res.set({ "Content-Language": lang, Vary: "Accept-Language, Cookie", "Cache-Control": "no-cache", "Content-Security-Policy": START_CSP });
-  res.type("html").send(sitePage(page, lang, cfg.baseUrl));
+  res.type("html").send(sitePage(page, lang, cfg.baseUrl, { list, apt }));
 };
-app.get("/", sendPage("start"));
+// (the start page is written anew for every visit, so it has a limit like the API that serves the same list)
+const pageLimit = rateLimit({ windowMs: 60e3, max: 240 });
+app.get("/", pageLimit, sendPage("start"));
+// each apartment has an address of its own: the start page with that apartment open and its name and picture in the head
+app.get("/apartments", (req, res) => res.redirect(302, "/" + req.url.slice(req.path.length) + "#apartments"));
+app.get("/apartments/:apt", pageLimit, (req, res, next) => {
+  const id = aptNumber(req.params.apt);
+  if (!id) return next();
+  // the page's script reads the number from the address as it stands: one written in another way (/APARTMENTS/12, /apartments/%31%32) leads to the plain one
+  if (!/^\/apartments\/[1-9]\d*(?:-[^/]*)?\/?$/.test(req.path)) return res.redirect(302, `/apartments/${id}` + req.url.slice(req.path.length));
+  sendPage("start")(req, res);
+});
 app.get("/for-hosts", sendPage("hosts"));
 app.get("/host", (_, res) => res.sendFile(path.join(pub, "index.html")));
 

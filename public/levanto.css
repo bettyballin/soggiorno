@@ -56,7 +56,7 @@ html.still{scroll-behavior:auto}
 .lv .langs a[aria-current="true"]{background:none;color:var(--espresso);border-bottom-color:var(--caramel)}
 .lv .sprite{position:absolute;width:0;height:0;overflow:hidden}
 .lv .sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
-.menu-btn{display:none}
+.menu-btn,.top-apts{display:none}
 
 /* ---------- buttons, labels, symbols ---------- */
 .lv .btn{border-radius:999px;border-color:var(--mocha);background:var(--mocha);color:var(--foam);font-size:12px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;padding:10px 18px;gap:9px}
@@ -64,6 +64,8 @@ html.still{scroll-behavior:auto}
 .lv .btn.ghost{background:transparent;border-color:var(--mocha);color:var(--espresso)}
 .lv .btn.ghost:hover{background:var(--espresso);border-color:var(--espresso);color:var(--foam)}
 .lv .btn.ghost .ic{color:currentColor}
+/* (a finger leaves no pointer behind: without this the button it tapped in the bar would stay dark) */
+@media (hover:none){.lv .top .btn.ghost:hover{background:transparent;border-color:var(--mocha);color:var(--espresso)}}
 .lv .btn.big{font-size:12.5px;padding:15px 26px}
 .lv .btn.big .ic{width:17px;height:17px}
 .lv .btn.sm{font-size:11px;padding:7px 14px}
@@ -322,6 +324,17 @@ details[open] > summary > .more{transform:rotate(45deg);background:var(--espress
 .note p{margin-top:10px}
 
 /* ---------- apartments: picture, name and price, then figures and symbols instead of sentences ---------- */
+/* how many guests: a line above the cards; what is too small goes */
+.pick{display:flex;align-items:center;flex-wrap:wrap;gap:10px 20px;margin:-16px 0 36px}
+.pick label{display:inline-flex;flex-direction:row;align-items:center;gap:10px;font-size:12px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--ink)}
+.pick .ic{width:20px;height:20px;color:var(--caramel)}
+.pick select{width:auto;min-height:44px;padding:0 38px 0 16px;font-size:16px;letter-spacing:0;text-transform:none;color:var(--espresso);border:1px solid var(--ctrl);border-radius:999px;-webkit-appearance:none;appearance:none;background:var(--foam) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%236b4f3e' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 1.5 6 6l4.5-4.5'/%3E%3C/svg%3E") right 15px center/12px 8px no-repeat}
+.pick-n{font-size:14px;color:var(--mocha)}
+/* "Sleeps 4. You asked for 5 guests." */
+.fit{display:flex;align-items:center;gap:10px;margin:0;font-size:14px;font-weight:600;line-height:1.4}
+.fit .ic{flex:0 0 auto;width:19px;height:19px}
+.req-apt .fit{padding:11px 14px;background:#f1dcb6;color:var(--espresso)}
+.bk-form .fit{grid-column:1/-1;color:#f6cf9a}
 .apts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:60px 36px}
 .apt-card{display:flex;flex-direction:column;min-width:0}
 .apt-card .phw{position:relative;overflow:hidden;background:var(--shore)}
@@ -445,8 +458,11 @@ details[open] > summary > .more{transform:rotate(45deg);background:var(--espress
 /* ---------- the dialog: details and photos of an apartment, beside the dates for the booking page or the request form ---------- */
 dialog.req{border:0;padding:0;border-radius:0;width:min(1000px,calc(100vw - 32px));max-width:none;max-height:calc(100dvh - 32px);box-shadow:0 30px 80px rgba(51,36,27,.35);color:var(--fg2);overflow:hidden;background:var(--foam)}
 dialog.req:focus{outline:0}
+/* an apartment's own address: the dialog comes open with the page, before (or without) the script that makes a real dialog of it */
+dialog.req[data-served]{position:fixed;inset:0;margin:auto;z-index:30}
 .jump{display:none}
 dialog.req::backdrop{background:rgba(51,36,27,.55);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+.req-xf{display:contents} /* (a form of the dialog: the button closes it even before, or without, the script) */
 .req-x{position:absolute;right:12px;top:12px;z-index:3;width:40px;height:40px;border-radius:50%;border:0;background:rgba(251,247,241,.94);color:var(--espresso);display:flex;align-items:center;justify-content:center;cursor:pointer}
 .req-x:hover{background:var(--cream)}
 .req-grid{display:grid;grid-template-columns:minmax(0,1.02fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr);max-height:calc(100dvh - 32px)}
@@ -519,7 +535,7 @@ dialog.req::backdrop{background:rgba(51,36,27,.55);-webkit-backdrop-filter:blur(
   .top .brand .wm{align-self:center}
 }
 @media (max-width:1010px){
-  .menu-btn{display:inline-flex}
+  .menu-btn,.top-apts{display:inline-flex}
   .top-book{display:none}
   .mainnav{display:none;position:absolute;left:0;right:0;top:100%;background:var(--cream);border-bottom:1px solid var(--line);flex-direction:column;padding:6px var(--pad) 18px}
   .mainnav.open{display:flex}
@@ -594,8 +610,22 @@ dialog.req::backdrop{background:rgba(51,36,27,.55);-webkit-backdrop-filter:blur(
   .req-form .two{grid-template-columns:1fr}
   #bookForm .two + .two{grid-template-columns:1fr 1fr}
 }
+/* small phones (many are 360 wide): everything in the bar moves a little closer, so that it keeps its margin */
+@media (max-width:380px){
+  .top .in,.top-r{gap:6px}
+  .top .brand{column-gap:7px}
+  .top .brand .wm{font-size:22px}
+}
+/* the narrowest phones: the compass alone stands for the name, or the bar would be wider than the screen */
+@media (max-width:355px){
+  .top .brand .wm{display:none}
+}
 @media (scripting:none){
-  .apts .skel,.menu-btn{display:none!important}
+  .apts .skel,.menu-btn,.shot-nav,.shot-count,.jump,.req-x,.shots img[data-src]{display:none!important}
+  /* an apartment's own address: nothing could close a dialog, so its details stand above the page's sections instead of over them */
+  .lv:has(> dialog.req[data-served]){display:flex;flex-direction:column}
+  .lv > .top{order:-2}
+  .lv > dialog.req[data-served]{order:-1;position:static;width:auto;height:auto;max-height:none;margin:0;overflow:visible;box-shadow:none}
   .mainnav{display:flex;position:static;flex-direction:row;flex-wrap:wrap;border:0;padding:0;background:none}
   .mainnav a{padding:8px 7px;font-size:12px;border-bottom:1.5px solid transparent}
   .top .in{flex-wrap:wrap}
@@ -606,7 +636,7 @@ dialog.req::backdrop{background:rgba(51,36,27,.55);-webkit-backdrop-filter:blur(
   .shot-nav{transition:none}
 }
 @media print{
-  .top,.hero .actions,.req,.menu-btn,.apt-card .foot .btn,.shot-nav,.shot-count,.book,.back,.more,.hero-art::before,.hero-art::after{display:none!important}
+  .top,.hero .actions,.pick,.req,.menu-btn,.apt-card .foot .btn,.shot-nav,.shot-count,.book,.back,.more,.hero-art::before,.hero-art::after{display:none!important}
   /* the page for hosts runs no script that could open its folded texts for the printer */
   details:not([open])::details-content{content-visibility:visible}
   .hero + .sec::before,.shore::before,.deep::before,.bottom::before{display:none}

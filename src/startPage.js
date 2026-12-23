@@ -5,6 +5,9 @@
  * previews see each language under its own address (/?lang=it, /for-hosts?lang=de, ...). public/levanto.js does the
  * same replacement in the browser when the visitor switches language on the start page; the page for hosts has no
  * script, its language links load the page again.
+ * The apartments are in the page as well when it leaves: as cards, and as data for the script. Each has an address of
+ * its own (/apartments/12-its-name?lang=de): the start page with that apartment open, and with its name, its text
+ * and its picture in the head, so that a link passed on shows the apartment and not just the site.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -18,7 +21,7 @@ export const PAGES = {
   start: { file: "levanto.html", path: "/", title: "title", desc: "meta_desc" },
   hosts: { file: "levanto-hosts.html", path: "/for-hosts", title: "hp_title", desc: "hp_desc" },
 };
-const TEXTS = path.join(pub, "levanto-i18n.js");
+const TEXTS = path.join(pub, "levanto-i18n.js"), CARDS = path.join(pub, "levanto-cards.js");
 const LOCALE = { it: "it_IT", en: "en_GB", de: "de_DE", fr: "fr_FR" };
 const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -27,6 +30,25 @@ export function readTexts(file = TEXTS) {
   const box = {};
   vm.runInNewContext(fs.readFileSync(file, "utf8"), box, { filename: file });
   return box.LEVANTO_I18N;
+}
+/** What writes an apartment as HTML, read from the file the browser loads too. */
+export function readCards(file = CARDS) {
+  const box = {};
+  vm.runInNewContext(fs.readFileSync(file, "utf8"), box, { filename: file });
+  return box.LEVANTO_CARDS;
+}
+
+/** The number in the last part of an apartment's address ("12-villa-mesco"), or 0. The name is for the reader: only the number counts. */
+export const aptNumber = part => { const m = /^([1-9]\d{0,8})(?:-|$)/.exec(String(part)); return m ? +m[1] : 0; };
+
+/**
+ * The picture a link preview shows for an apartment: a copy of its first photo in the shape previews want (1200 x 630,
+ * JPEG, which every service reads) where there is one in img/levanto/share, else the photo as it is.
+ */
+export function shareImage(photo) {
+  const own = /^\/img\/levanto\/apts\/([\w-]+)\.webp$/.exec(photo || "");
+  if (own && fs.existsSync(path.join(pub, "img", "levanto", "share", own[1] + ".jpg"))) return { src: `/img/levanto/share/${own[1]}.jpg`, width: 1200, height: 630 };
+  return photo ? { src: photo } : null;
 }
 
 /**
@@ -52,12 +74,17 @@ export function pageLang(query, acceptLanguage, saved) {
  * needs the site's address. `address(l)` is the address of the page in language l and `home` the address without a
  * language (x-default); the static copy (scripts/build-pages.js) has a folder per language instead of the server's
  * ?lang=xx.
+ * `apt` (start page only): an apartment as the page gets it (publicApartment in src/listing.js), with `cards` from
+ * readCards(): the head is then about that apartment; `address` and `home` are those of its own address.
  */
-export function renderStartPage(html, texts, lang, baseUrl, { address: addressOf, home, page = "start" } = {}) {
+export function renderStartPage(html, texts, lang, baseUrl, { address: addressOf, home, page = "start", apt = null, cards = null } = {}) {
   const P = PAGES[page] || PAGES.start;
   const t = key => (texts[lang] || {})[key] ?? texts.en[key];
   const base = String(baseUrl || "").replace(/\/+$/, "");
-  const address = addressOf || (l => `${base}${P.path}?lang=${l}`);
+  const C = apt && cards ? cardsFor(cards, texts, lang) : null, own = C && C.headOf(apt), pathOf = C ? `/apartments/${C.slug(apt)}` : P.path;
+  const address = addressOf || (l => `${base}${pathOf}?lang=${l}`);
+  const title = own ? own.title : t(P.title), desc = own ? own.desc : t(P.desc);
+  const picture = (own && shareImage(own.photo)) || { src: "/img/levanto/share.jpg", width: 1200, height: 630 }, pictureAlt = own && own.photo ? own.alt : t("hero_alt");
   const setAttr = (tag, attr, value) => tag.replace(new RegExp(`(\\s${attr}=")[^"]*"`), (_, start) => `${start}${esc(value)}"`);
 
   // elements marked data-i18n hold text only (test/levanto.test.js checks that), so the text ends at the next tag
@@ -74,34 +101,68 @@ export function renderStartPage(html, texts, lang, baseUrl, { address: addressOf
   const head = [
     `<link rel="canonical" href="${esc(address(lang))}">`,
     ...LANGS.map(l => `<link rel="alternate" hreflang="${l}" href="${esc(address(l))}">`),
-    `<link rel="alternate" hreflang="x-default" href="${esc(home ?? base + P.path)}">`,
+    `<link rel="alternate" hreflang="x-default" href="${esc(home ?? base + pathOf)}">`,
     `<meta property="og:url" content="${esc(address(lang))}">`,
     `<meta property="og:locale" content="${LOCALE[lang] || LOCALE.en}">`,
-    `<meta property="og:image" content="${esc(base)}/img/levanto/share.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">`,
-    `<meta property="og:image:alt" content="${esc(t("hero_alt"))}">`,
+    `<meta property="og:image" content="${esc(base + picture.src)}">` + (picture.width ? `<meta property="og:image:width" content="${picture.width}"><meta property="og:image:height" content="${picture.height}">` : ""),
+    `<meta property="og:image:alt" content="${esc(pictureAlt)}">`,
     `<meta name="twitter:card" content="summary_large_image">`,
   ].join("\n");
   // the language switch is a row of links (/?lang=xx), so it also works before or without the script: mark the current one
   out = out.replace(new RegExp(`(<a\\b[^>]*\\sdata-lang="${lang}"[^>]*)>`), (_, open) => `${open} aria-current="true">`);
+  // at an apartment's address they lead to the same apartment in the other language
+  if (own) out = out.replace(/(<a\b[^>]*\shref=")\/(\?lang=[a-z]{2}"[^>]*\sdata-lang=")/g, (_, start, rest) => start + pathOf + rest);
   // the privacy notice opens in the same language, and so does the other page of the site (links marked data-lang-link)
   out = out.replaceAll('href="/legal/privacy-guest.html"', `href="/legal/privacy-guest.html?lang=${lang}"`);
   out = out.replace(/<a\b[^>]*\sdata-lang-link\b[^>]*>/g, tag => tag.replace(/(\shref=")([^"#?]*)(#[^"]*)?"/, (_, start, to, hash = "") => `${start}${to}?lang=${lang}${hash}"`));
   return out
     .replace(/<html lang="[^"]*"/, `<html lang="${lang}"`)
-    .replace(/<title>[^<]*<\/title>/, () => `<title>${esc(t(P.title))}</title>`)
-    .replace(/<meta name="description"[^>]*>/, tag => setAttr(tag, "content", t(P.desc)))
-    .replace(/<meta property="og:title"[^>]*>/, tag => setAttr(tag, "content", t(P.title)))
-    .replace(/<meta property="og:description"[^>]*>/, tag => setAttr(tag, "content", t(P.desc)))
+    .replace(/<title>[^<]*<\/title>/, () => `<title>${esc(title)}</title>`)
+    .replace(/<meta name="description"[^>]*>/, tag => setAttr(tag, "content", desc))
+    .replace(/<meta property="og:title"[^>]*>/, tag => setAttr(tag, "content", title))
+    .replace(/<meta property="og:description"[^>]*>/, tag => setAttr(tag, "content", desc))
     .replace("</head>", () => head + "\n</head>");
 }
 
+const cardsFor = (cards, texts, lang, sampleRequests = false) => cards({ texts, lang: () => lang, sampleRequests: () => sampleRequests, href: a => `/apartments/${cards.slug(a)}?lang=${lang}` });
+/** Data inside a page: "<" is written as its number, so that nothing in it can end the element or begin a comment. */
+const inPage = data => JSON.stringify(data).replace(/</g, "\\u003c");
+
+/**
+ * Puts the apartments into a rendered start page: the cards in the place of the loading placeholders, the list as data
+ * for the script, and `apt`, if given, opened in the dialog. `list` is the answer of /api/public/apartments; `data` is
+ * the list for the script where its addresses differ (the static copy). An apartment that cannot be written is left
+ * out and noted in the log; the others and the data go out all the same.
+ */
+export function putApartments(page, cards, texts, lang, list, { apt = null, data = list } = {}) {
+  const C = cardsFor(cards, texts, lang, list.sample_requests);
+  const failed = (a, e) => console.error("start page, apartment", a.id, e);
+  let out = page.replace(/<div class="apts" id="apts"><!--apts-->[\s\S]*?<!--\/apts--><\/div>/, () => `<div class="apts" id="apts" data-lang="${lang}">${C.cardsOf(list.apartments, failed)}</div>`), open = "";
+  if (apt) try { open = C.details(apt); } catch (e) { failed(apt, e); }
+  if (open) {
+    out = out.replace(/<dialog class="req" id="req"/, tag => `${tag} open data-served`)
+      .replace('<div class="req-apt" id="reqApt"></div>', () => `<div class="req-apt" id="reqApt">${open}</div>`);
+  }
+  return out.replace(/<script src="[^"]*levanto-i18n\.js"><\/script>/, tag => `<script type="application/json" id="aptsData">${inPage(data)}</script>\n${tag}`);
+}
+
 let cache = { stamp: "" };
-/** A rendered page for one language. Rendered once per language and again when one of the files changes. */
-export function sitePage(page, lang, baseUrl) {
-  const files = [...Object.values(PAGES).map(p => path.join(pub, p.file)), TEXTS];
+/**
+ * A rendered page for one language. The texts are written in once per language, and again when one of the files changes;
+ * the apartments (`list`, see putApartments) every time, as a host may have changed them since. `apt`: the one whose
+ * address was asked for.
+ */
+export function sitePage(page, lang, baseUrl, { list = null, apt = null } = {}) {
+  const files = [...Object.values(PAGES).map(p => path.join(pub, p.file)), TEXTS, CARDS];
   const stamp = files.map(f => fs.statSync(f).mtimeMs).join("|") + "|" + baseUrl;
-  if (cache.stamp !== stamp) cache = { stamp, html: {}, texts: readTexts(), pages: {} };
+  if (cache.stamp !== stamp) cache = { stamp, html: {}, texts: readTexts(), cards: readCards(), pages: {} };
   cache.html[page] ??= fs.readFileSync(path.join(pub, PAGES[page].file), "utf8");
-  return (cache.pages[page + ":" + lang] ??= renderStartPage(cache.html[page], cache.texts, lang, baseUrl, { page }));
+  // the page itself never depends on what a host has written: where an apartment's head cannot be written it has the
+  // general one, and without the cards its script fetches the list
+  let out;
+  if (apt) try { out = renderStartPage(cache.html[page], cache.texts, lang, baseUrl, { page, apt, cards: cache.cards }); } catch (e) { console.error("start page, head:", apt.id, e); }
+  out ??= (cache.pages[page + ":" + lang] ??= renderStartPage(cache.html[page], cache.texts, lang, baseUrl, { page }));
+  if (!list) return out;
+  try { return putApartments(out, cache.cards, cache.texts, lang, list, { apt }); } catch (e) { console.error("start page, cards:", e); return out; }
 }
 export const startPage = (lang, baseUrl) => sitePage("start", lang, baseUrl);

@@ -178,7 +178,14 @@
       apts_empty_t: "No apartments are listed at the moment.",
       apts_sample_all: "Preview: these are the hosts' apartments with the details of their current listings. Requests from this page do not reach the hosts yet.",
       apts_sample_some: "Apartments marked “Preview” cannot be requested from this page yet.",
-      apts_noscript: "The apartments are loaded by a script. Please switch on JavaScript in your browser to see them.",
+      apts_noscript: "Booking and the further photos need JavaScript. Please switch it on in your browser.",
+      // the number of guests above the list, and the note where an apartment is too small for it
+      pick_any: "any number",
+      pick_n_one: "1 apartment",
+      pick_n_other: "{n} apartments",
+      fit_given: "You asked for {n} guests.",
+      // an apartment's own address: the title of the tab, of a search result and of a link preview
+      apt_title: "{name} · A place to stay in {town} · 6venti",
       // booking
       bk_title: "When are you coming?",
       bk_apt: "Apartment",
@@ -505,7 +512,14 @@
       apts_empty_t: "Al momento non ci sono appartamenti in elenco.",
       apts_sample_all: "Anteprima: sono gli appartamenti degli host, con i dati dei loro annunci attuali. Le richieste da questa pagina non arrivano ancora agli host.",
       apts_sample_some: "Gli appartamenti con l'etichetta «Anteprima» non si possono ancora richiedere da questa pagina.",
-      apts_noscript: "Gli appartamenti vengono caricati da uno script. Attiva JavaScript nel browser per vederli.",
+      apts_noscript: "Per prenotare e vedere le altre foto serve JavaScript. Attivalo nel browser.",
+      // the number of guests above the list, and the note where an apartment is too small for it
+      pick_any: "qualsiasi",
+      pick_n_one: "1 appartamento",
+      pick_n_other: "{n} appartamenti",
+      fit_given: "Avevi indicato {n} ospiti.",
+      // an apartment's own address: the title of the tab, of a search result and of a link preview
+      apt_title: "{name} · Alloggio a {town} · 6venti",
       // booking
       bk_title: "Quando arrivi?",
       bk_apt: "Appartamento",
@@ -832,7 +846,14 @@
       apts_empty_t: "Im Moment sind keine Wohnungen eingetragen.",
       apts_sample_all: "Vorschau: Das sind die Wohnungen der Gastgeber mit den Angaben ihrer aktuellen Inserate. Anfragen von dieser Seite erreichen die Gastgeber noch nicht.",
       apts_sample_some: "Wohnungen mit dem Hinweis „Vorschau“ lassen sich von dieser Seite aus noch nicht anfragen.",
-      apts_noscript: "Die Wohnungen werden per Skript geladen. Bitte aktivieren Sie JavaScript in Ihrem Browser, um sie zu sehen.",
+      apts_noscript: "Zum Buchen und für die weiteren Fotos braucht die Seite JavaScript. Bitte schalten Sie es in Ihrem Browser ein.",
+      // the number of guests above the list, and the note where an apartment is too small for it
+      pick_any: "beliebig",
+      pick_n_one: "1 Wohnung",
+      pick_n_other: "{n} Wohnungen",
+      fit_given: "Sie hatten {n} Gäste angegeben.",
+      // an apartment's own address: the title of the tab, of a search result and of a link preview
+      apt_title: "{name} · Unterkunft in {town} · 6venti",
       // booking
       bk_title: "Wann kommen Sie?",
       bk_apt: "Wohnung",
@@ -1159,7 +1180,14 @@
       apts_empty_t: "Aucun appartement n'est proposé pour le moment.",
       apts_sample_all: "Aperçu\u00a0: ce sont les appartements des hôtes, avec les informations de leurs annonces actuelles. Les demandes envoyées depuis cette page ne leur parviennent pas encore.",
       apts_sample_some: "Les appartements portant la mention «\u00a0Aperçu\u00a0» ne peuvent pas encore être demandés depuis cette page.",
-      apts_noscript: "Les appartements sont chargés par un script. Activez JavaScript dans votre navigateur pour les voir.",
+      apts_noscript: "Il faut JavaScript pour réserver et voir les autres photos. Activez-le dans votre navigateur.",
+      // the number of guests above the list, and the note where an apartment is too small for it
+      pick_any: "peu importe",
+      pick_n_one: "1 appartement",
+      pick_n_other: "{n} appartements",
+      fit_given: "Vous aviez indiqué {n} voyageurs.",
+      // an apartment's own address: the title of the tab, of a search result and of a link preview
+      apt_title: "{name} · Hébergement à {town} · 6venti",
       // booking
       bk_title: "Quand venez-vous\u00a0?",
       bk_apt: "Appartement",

@@ -78,6 +78,7 @@
       <div class="seg langs" id="langs" role="group" aria-label="Language" data-i18n-attr="aria-label:lang_label">
         <a href="/?lang=it" data-lang="it" lang="it" hreflang="it" title="Italiano">IT</a><a href="/?lang=en" data-lang="en" lang="en" hreflang="en" title="English">EN</a><a href="/?lang=de" data-lang="de" lang="de" hreflang="de" title="Deutsch">DE</a><a href="/?lang=fr" data-lang="fr" lang="fr" hreflang="fr" title="Français">FR</a>
       </div>
+      <a class="btn ghost ib top-apts" href="#apartments" aria-label="Apartments" data-i18n-attr="aria-label:nav_apts"><svg class="ic" aria-hidden="true"><use href="#i-home"></use></svg></a>
       <a class="btn sm top-book" href="#book" data-book-link hidden data-i18n="nav_book">Book</a>
       <button type="button" class="btn ghost ib menu-btn" id="menuBtn" aria-expanded="false" aria-controls="nav" aria-label="Menu" data-i18n-attr="aria-label:menu"><svg class="ic" aria-hidden="true"><use href="#i-menu"></use></svg></button>
     </div>
@@ -88,7 +89,7 @@
 
 <!-- ================= hero: the photo (sea) meets the name (sand) along a line of foam; on phones the photo is on top ================= -->
 <section class="hero" id="top">
-  <div class="hero-art"><img src="/img/levanto/hero.webp" width="1536" height="1024" alt="A woman in a headscarf and sunglasses reads a book in a varnished wooden motorboat on the blue sea; behind her, green hills with villas run down to the shore" data-i18n-attr="alt:hero_alt" fetchpriority="high"></div>
+  <div class="hero-art"><picture><source media="(max-width: 640px)" srcset="/img/levanto/small/hero-900.webp"><img src="/img/levanto/hero.webp" width="1536" height="1024" alt="A woman in a headscarf and sunglasses reads a book in a varnished wooden motorboat on the blue sea; behind her, green hills with villas run down to the shore" data-i18n-attr="alt:hero_alt" fetchpriority="high"></picture></div>
   <div class="hero-in">
     <p class="eyebrow"><svg class="ic sm" aria-hidden="true"><use href="#i-pin"></use></svg><span data-i18n="hero_eyebrow">Liguria · Riviera di Levante</span></p>
     <h1><span class="h1-name">Levanto</span> <span class="h1-tag" data-i18n="hero_tag">sea, surf &amp; the Cinque Terre next door</span></h1>
@@ -126,11 +127,11 @@
         <div class="why-body"><h3 class="why-name" data-i18n="r3_t">By bike through the old railway tunnels</h3><p class="why-text" data-i18n="r3_p">The coastal railway of 1874 is now a flat, asphalted path for cyclists and walkers: about 5.5 km by the sea, through lit tunnels, to Bonassola and Framura. Bikes can be rented in town.</p></div>
       </li>
       <li class="why-item">
-        <figure class="why-fig"><img src="/img/levanto/art/surf.webp" width="800" height="1000" loading="lazy" decoding="async" alt="Photo: a surfer in a black wetsuit on a turquoise board, crouched low on a breaking wave, the spray lit by the low sun, with dark cliffs behind." data-i18n-attr="alt:why_r4_alt"></figure>
+        <figure class="why-fig"><img src="/img/levanto/art/surf.webp" srcset="/img/levanto/small/surf-480.webp 480w, /img/levanto/art/surf.webp 800w" sizes="(max-width: 640px) 36vw, (max-width: 940px) 32vw, 250px" width="800" height="1000" loading="lazy" decoding="async" alt="Photo: a surfer in a black wetsuit on a turquoise board, crouched low on a breaking wave, the spray lit by the low sun, with dark cliffs behind." data-i18n-attr="alt:why_r4_alt"></figure>
         <div class="why-body"><h3 class="why-name" data-i18n="r4_t">Waves for surfers</h3><p class="why-text" data-i18n="r4_p">One of the best-known surf spots in Liguria and northern Italy. The swell comes mainly from autumn to early spring; in summer the bay is usually calm, good for paddle boards and kayaks. A local surf school teaches beginners and rents boards.</p></div>
       </li>
       <li class="why-item">
-        <figure class="why-fig"><img src="/img/levanto/apts/mesco-8.webp" width="1200" height="802" loading="lazy" decoding="async" alt="View over umbrella pines and wooded slopes to the open sea and a headland, under a clear sky." data-i18n-attr="alt:why_r5_alt"></figure>
+        <figure class="why-fig"><img src="/img/levanto/apts/mesco-8.webp" srcset="/img/levanto/small/mesco-8-640.webp 640w, /img/levanto/apts/mesco-8.webp 1200w" sizes="(max-width: 640px) 68vw, (max-width: 940px) 60vw, 470px" width="1200" height="802" loading="lazy" decoding="async" alt="View over umbrella pines and wooded slopes to the open sea and a headland, under a clear sky." data-i18n-attr="alt:why_r5_alt"></figure>
         <div class="why-body"><h3 class="why-name" data-i18n="r5_t">Trails from the doorstep</h3><p class="why-text" data-i18n="r5_p">About 80 km of marked paths link the town with the hamlets in the hills. The classic walk crosses the Punta Mesco headland, in the national park, and reaches Monterosso in about three hours. No ticket is needed, but good shoes and water are.</p></div>
       </li>
       <li class="why-item">
@@ -142,7 +143,7 @@
         <div class="why-body"><h3 class="why-name" data-i18n="r7_t">Ligurian food and local wine</h3><p class="why-text" data-i18n="r7_p">Gattafin, large fried ravioli filled with wild herbs, are Levanto's own speciality. Then there are pesto, stuffed anchovies, olive oil from the Riviera and the wines of the Colline di Levanto DOC.</p></div>
       </li>
       <li class="why-item">
-        <figure class="why-fig"><img src="/img/levanto/art/coast-road.webp" width="800" height="1000" loading="lazy" decoding="async" alt="Photo: a red convertible with two people on a winding coast road between a stone wall and red flowers; below, a beach and a turquoise bay, and a villa on a wooded headland." data-i18n-attr="alt:why_r8_alt"></figure>
+        <figure class="why-fig"><img src="/img/levanto/art/coast-road.webp" srcset="/img/levanto/small/coast-road-480.webp 480w, /img/levanto/art/coast-road.webp 800w" sizes="(max-width: 640px) 36vw, (max-width: 940px) 32vw, 250px" width="800" height="1000" loading="lazy" decoding="async" alt="Photo: a red convertible with two people on a winding coast road between a stone wall and red flowers; below, a beach and a turquoise bay, and a villa on a wooded headland." data-i18n-attr="alt:why_r8_alt"></figure>
         <div class="why-body"><h3 class="why-name" data-i18n="r8_t">Easier to reach, easier to stay</h3><p class="why-text" data-i18n="r8_p">InterCity trains stop here, and you can arrive by car. The centre is flat, and supermarkets, pharmacies, a playground and bike rental are close by: simpler with luggage, children or bikes than the steep villages next door.</p></div>
       </li>
     </ol>
@@ -242,13 +243,19 @@
       <p class="eyebrow" data-i18n="apts_eyebrow">Apartments</p>
       <h2 id="apts-h" data-i18n="apts_title">Apartments and villas in Levanto</h2>
     </div>
-    <noscript><p class="fineprint" data-i18n="apts_noscript">The apartments are loaded by a script. Please switch on JavaScript in your browser to see them.</p></noscript>
+    <noscript><p class="fineprint" data-i18n="apts_noscript">Booking and the further photos need JavaScript. Please switch it on in your browser.</p></noscript>
     <p class="notice info apts-flash" id="aptsFlash" role="status" hidden></p>
-    <div class="apts" id="apts">
-      <div class="apt-card skel" aria-hidden="true"><div class="ph"></div><div class="b"><i></i><i></i><i></i></div></div>
-      <div class="apt-card skel" aria-hidden="true"><div class="ph"></div><div class="b"><i></i><i></i><i></i></div></div>
-      <div class="apt-card skel" aria-hidden="true"><div class="ph"></div><div class="b"><i></i><i></i><i></i></div></div>
+    <!-- how many guests: hides the apartments that are too small (shown once the list is there) -->
+    <div class="pick" id="pick" hidden>
+      <label><svg class="ic" aria-hidden="true"><use href="#i-users"></use></svg><span data-i18n="rq_pax">Guests</span><select id="pickPax"></select></label>
+      <span class="pick-n" id="pickN" role="status"></span>
     </div>
+    <!-- the server puts the cards here before it sends the page (src/startPage.js); the placeholders are for a page without them -->
+    <div class="apts" id="apts"><!--apts-->
+      <div class="apt-card skel" aria-hidden="true"><div class="ph"></div><div class="b"><i></i><i></i><i></i></div></div>
+      <div class="apt-card skel" aria-hidden="true"><div class="ph"></div><div class="b"><i></i><i></i><i></i></div></div>
+      <div class="apt-card skel" aria-hidden="true"><div class="ph"></div><div class="b"><i></i><i></i><i></i></div></div>
+    <!--/apts--></div>
     <p class="sr-only" id="aptsStatus" role="status"></p>
     <p class="fineprint" id="aptsNote" hidden></p>
   </div>
@@ -268,6 +275,7 @@
       <label><span data-i18n="bk_adults">Adults</span><select id="bkAdults" name="adults"></select></label>
       <label><span data-i18n="bk_children">Children</span><select id="bkChildren" name="children"></select></label>
       <button class="btn big" id="bkGo" aria-describedby="bkHint"><span data-i18n="bk_go">Check availability</span><svg class="ic" aria-hidden="true"><use href="#i-next"></use></svg></button>
+      <p class="fit" id="bkFit" role="status" hidden><svg class="ic" aria-hidden="true"><use href="#i-users"></use></svg><span></span></p>
       <p class="err" id="bkErr" role="alert"></p>
     </form>
     <p class="bk-done" id="bkDone" role="status"></p>
@@ -330,10 +338,11 @@
 
 <!-- ================= apartment details, with the dates for the hosts' booking page, the link to their contact page or, without either, the request form ================= -->
 <dialog class="req" id="req" aria-labelledby="reqName" tabindex="-1">
-  <button type="button" class="req-x" id="reqX" aria-label="Close" data-i18n-attr="aria-label:close"><svg class="ic lg" aria-hidden="true"><use href="#i-x"></use></svg></button>
+  <form method="dialog" class="req-xf"><button class="req-x" id="reqX" aria-label="Close" data-i18n-attr="aria-label:close"><svg class="ic lg" aria-hidden="true"><use href="#i-x"></use></svg></button></form>
   <div class="req-grid">
     <div class="req-apt" id="reqApt"></div>
     <div class="req-side">
+      <noscript><p class="fineprint" data-i18n="apts_noscript">Booking and the further photos need JavaScript. Please switch it on in your browser.</p></noscript>
       <form class="req-form" id="bookForm" novalidate hidden>
         <h3 data-i18n="bk_title">When are you coming?</h3>
         <div class="two">
@@ -352,7 +361,7 @@
           <p class="bk-done" id="bdDone" role="status"></p>
         </div>
       </form>
-      <form class="req-form" id="reqForm" novalidate>
+      <form class="req-form" id="reqForm" novalidate hidden>
         <h3 data-i18n="rq_title">Request to book</h3>
         <p class="muted" data-i18n="rq_sub">This is a request, not a booking yet: the host answers you by e-mail.</p>
         <div class="notice info" id="reqSample" hidden><p data-i18n="rq_sample">Preview: your request goes to a demo account, not to the hosts, and no stay is booked.</p></div>
@@ -401,6 +410,7 @@
 </dialog>
 
 <script src="/levanto-i18n.js"></script>
+<script src="/levanto-cards.js"></script>
 <script src="/levanto.js"></script>
 </body>
 </html>

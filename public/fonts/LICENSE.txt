@@ -1,0 +1,9 @@
+Manrope (manrope-latin.woff2, manrope-latin-ext.woff2)
+
+Copyright 2019 The Manrope Project Authors (https://github.com/googlefonts/manrope)
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license is available with a FAQ at: https://openfontlicense.org
+
+The font files are the unchanged files that Google Fonts serves (Manrope v23, font version 4.505); the copyright
+notice and the address of the licence are also stored inside them.
